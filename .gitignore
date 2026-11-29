@@ -394,5 +394,13 @@ Backend/Ecommerce.Api/wwwroot/index.html
 *.key
 secrets/
 
+# Local development assistant workspace
+.opencode/
+.devin/
+.codex/
+.claude/
+.cursor/
+.windsurf/
+
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
