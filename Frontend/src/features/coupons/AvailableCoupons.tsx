@@ -1,5 +1,7 @@
 import React from 'react';
-import { useGetAvailableCouponsQuery } from './couponApiSlice';
+import { useGetAvailableCouponsQuery, useClaimAutomaticCouponsMutation } from './couponApiSlice';
+import { toast } from 'react-toastify';
+import { getApiErrorMessage } from '@/app/apiError';
 import { useSelector } from 'react-redux';
 import { selectCartTotal } from '../cart/cartSlice';
 import { Tag, Clock, DollarSign, Percent } from 'lucide-react';
@@ -9,6 +11,12 @@ const AvailableCoupons: React.FC = () => {
   const cartTotal = useSelector((state: RootState) => selectCartTotal(state));
   const { data: availableCoupons, isLoading } = useGetAvailableCouponsQuery({ cartTotal }, { skip: cartTotal === 0 });
 
+  const [claim, { isLoading: claiming }] = useClaimAutomaticCouponsMutation();
+  const claimButton = <button type="button" disabled={claiming} className="my-2 rounded border px-3 py-2 text-sm font-semibold disabled:opacity-50"
+    onClick={async () => { try { const codes = await claim().unwrap(); toast.info(codes.length ? 'Beneficios revisados. Consulta tus cupones disponibles.' : 'No hay nuevos beneficios para esta cuenta.'); }
+      catch (error) { toast.error(getApiErrorMessage(error, 'No se pudieron revisar tus beneficios')); } }}>
+    {claiming ? 'Revisando…' : 'Revisar beneficios automáticos'}
+  </button>;
   if (isLoading) {
     return (
       <div className="flex items-center justify-center p-4">
@@ -21,12 +29,14 @@ const AvailableCoupons: React.FC = () => {
     return (
       <div className="p-4 text-center text-sm text-[#7c7467]">
         No hay cupones disponibles para tu carrito actual.
+        <div>{claimButton}</div>
       </div>
     );
   }
 
   return (
     <div className="space-y-3">
+      {claimButton}
       <h4 className="text-xs font-black uppercase tracking-[0.18em] text-[#514b43] dark:text-[#9a9388]">Cupones disponibles para ti</h4>
       {availableCoupons.map((coupon) => (
         <div key={coupon.couponId} className="border border-[#d8cdbb] bg-[#f3ecdf] p-4 rounded-lg dark:border-[#33363d] dark:bg-[#16181d]">

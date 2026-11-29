@@ -28,6 +28,10 @@ export interface UserCouponHistory {
 
 export const couponApiSlice = apiSlice.injectEndpoints({
   endpoints: (builder) => ({
+    claimAutomaticCoupons: builder.mutation<string[], void>({
+      query: () => ({ url: '/Coupon/claim-automatic', method: 'POST' }),
+      invalidatesTags: ['Coupon'],
+    }),
     getAvailableCoupons: builder.query<Coupon[], { cartTotal: number }>({
       query: ({ cartTotal }) => `/Coupons/available?cartTotal=${cartTotal}`,
       providesTags: ['Coupon'],
@@ -41,5 +45,6 @@ export const couponApiSlice = apiSlice.injectEndpoints({
 
 export const {
   useGetAvailableCouponsQuery,
+  useClaimAutomaticCouponsMutation,
   useGetUserCouponHistoryQuery,
 } = couponApiSlice;

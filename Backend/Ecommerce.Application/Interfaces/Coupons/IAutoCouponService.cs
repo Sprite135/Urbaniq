@@ -10,8 +10,6 @@ namespace Ecommerce.Application.Interfaces.Coupons
         Task<AutoCouponRuleResponseDto?> UpdateAutoCouponRuleAsync(int ruleId, CreateAutoCouponRuleDto dto);
         Task<bool> DeleteAutoCouponRuleAsync(int ruleId);
         Task<string?> GenerateCouponForUserAsync(int ruleId, Guid userId);
-        Task<string?> CheckAndGenerateFirstPurchaseCouponAsync(Guid userId);
-        Task<string?> CheckAndGenerateBirthdayCouponAsync(Guid userId);
-        Task<string?> CheckAndGenerateReferralCouponAsync(Guid referrerId, Guid referredUserId);
+        Task<List<string>> ClaimEligibleCouponsAsync(Guid userId);
     }
 }

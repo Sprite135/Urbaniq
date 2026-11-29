@@ -47,12 +47,16 @@ namespace Ecommerce.Application.Services.Coupons
             var coupon = await _couponRepo.Query()
                 .Include(c => c.CouponCategories)
                 .Include(c => c.CouponProducts)
+                .Include(c => c.CouponExcludedProducts)
                 .FirstOrDefaultAsync(c => c.Code == code && !c.IsDeleted);
 
             if (coupon == null)
             {
                 return new CouponResponseDto { IsValid = false, ErrorMessage = "Cupón no encontrado" };
             }
+
+            if (coupon.DiscountType is not (CouponDiscountType.Percentage or CouponDiscountType.FixedAmount) || coupon.Value <= 0 || (coupon.DiscountType == CouponDiscountType.Percentage && coupon.Value > 100))
+                return new CouponResponseDto { IsValid = false, ErrorMessage = "Este cupón no tiene una configuración válida." };
 
             if (!coupon.IsActive)
             {
@@ -79,10 +83,15 @@ namespace Ecommerce.Application.Services.Coupons
                 return new CouponResponseDto { IsValid = false, ErrorMessage = $"El monto mínimo para este cupón es S/ {coupon.MinOrderAmount.Value:N2}" };
             }
 
+            if (coupon.AssignedUserId.HasValue && coupon.AssignedUserId != dto.UserId)
+                return new CouponResponseDto { IsValid = false, ErrorMessage = "Este cupón pertenece a otra cuenta." };
+            if (coupon.CouponExcludedProducts.Any(x => dto.ProductIds?.Contains(x.ProductId) == true))
+                return new CouponResponseDto { IsValid = false, ErrorMessage = "El carrito contiene productos excluidos de este cupón." };
+
             // Validate applicable categories
-            if (coupon.CouponCategories.Any() && dto.CategoryIds != null && dto.CategoryIds.Any())
+            if (coupon.CouponCategories.Any())
             {
-                var hasMatchingCategory = coupon.CouponCategories.Any(cc => dto.CategoryIds.Contains(cc.CategoryId));
+                var hasMatchingCategory = coupon.CouponCategories.Any(cc => dto.CategoryIds?.Contains(cc.CategoryId) == true);
                 if (!hasMatchingCategory)
                 {
                     return new CouponResponseDto { IsValid = false, ErrorMessage = "Cupón no aplicable a las categorías del carrito" };
@@ -90,9 +99,9 @@ namespace Ecommerce.Application.Services.Coupons
             }
 
             // Validate applicable products
-            if (coupon.CouponProducts.Any() && dto.ProductIds != null && dto.ProductIds.Any())
+            if (coupon.CouponProducts.Any())
             {
-                var hasMatchingProduct = coupon.CouponProducts.Any(cp => dto.ProductIds.Contains(cp.ProductId));
+                var hasMatchingProduct = coupon.CouponProducts.Any(cp => dto.ProductIds?.Contains(cp.ProductId) == true);
                 if (!hasMatchingProduct)
                 {
                     return new CouponResponseDto { IsValid = false, ErrorMessage = "Cupón no aplicable a los productos del carrito" };
@@ -142,6 +151,7 @@ namespace Ecommerce.Application.Services.Coupons
                 CreatedAt = coupon.CreatedAt,
                 ApplicableCategoryIds = coupon.CouponCategories.Select(cc => cc.CategoryId).ToList(),
                 ApplicableProductIds = coupon.CouponProducts.Select(cp => cp.ProductId).ToList(),
+                ExcludedProductIds = coupon.CouponExcludedProducts.Select(x => x.ProductId).ToList(),
                 IsValid = true,
                 DiscountAmount = Math.Round(discountAmount, 2)
             };
@@ -150,6 +160,7 @@ namespace Ecommerce.Application.Services.Coupons
         public async Task<PagedResult<CouponResponseDto>> GetAllCouponsAsync(int pageNumber = 1, int pageSize = 10, bool? isActive = null)
         {
             var query = _couponRepo.Query()
+                .Include(c => c.CouponCategories).Include(c => c.CouponProducts).Include(c => c.CouponExcludedProducts)
                 .Where(c => !c.IsDeleted);
 
             if (isActive.HasValue)
@@ -179,6 +190,7 @@ namespace Ecommerce.Application.Services.Coupons
                 CreatedAt = c.CreatedAt,
                 ApplicableCategoryIds = c.CouponCategories.Select(cc => cc.CategoryId).ToList(),
                 ApplicableProductIds = c.CouponProducts.Select(cp => cp.ProductId).ToList(),
+                ExcludedProductIds = c.CouponExcludedProducts.Select(x => x.ProductId).ToList(),
                 IsValid = c.IsActive && c.StartDate <= DateTime.UtcNow && c.EndDate >= DateTime.UtcNow &&
                           (!c.MaxUses.HasValue || c.UsesCount < c.MaxUses.Value)
             }).ToList();
@@ -197,6 +209,7 @@ namespace Ecommerce.Application.Services.Coupons
             var coupon = await _couponRepo.Query()
                 .Include(c => c.CouponCategories)
                 .Include(c => c.CouponProducts)
+                .Include(c => c.CouponExcludedProducts)
                 .FirstOrDefaultAsync(c => c.Code == code.ToUpperInvariant() && !c.IsDeleted);
 
             if (coupon == null) return null;
@@ -217,6 +230,7 @@ namespace Ecommerce.Application.Services.Coupons
                 CreatedAt = coupon.CreatedAt,
                 ApplicableCategoryIds = coupon.CouponCategories.Select(cc => cc.CategoryId).ToList(),
                 ApplicableProductIds = coupon.CouponProducts.Select(cp => cp.ProductId).ToList(),
+                ExcludedProductIds = coupon.CouponExcludedProducts.Select(x => x.ProductId).ToList(),
                 IsValid = coupon.IsActive && coupon.StartDate <= DateTime.UtcNow && coupon.EndDate >= DateTime.UtcNow &&
                           (!coupon.MaxUses.HasValue || coupon.UsesCount < coupon.MaxUses.Value)
             };
@@ -224,6 +238,9 @@ namespace Ecommerce.Application.Services.Coupons
 
         public async Task<CouponResponseDto> CreateCouponAsync(CreateCouponDto dto)
         {
+            ValidateDefinition((CouponDiscountType)dto.DiscountType, dto.Value, dto.StartDate ?? DateTime.UtcNow, dto.EndDate ?? DateTime.UtcNow.AddYears(1));
+            if (string.IsNullOrWhiteSpace(dto.Code)) throw new ArgumentException("El código del cupón es obligatorio.");
+            dto.Code = dto.Code.Trim();
             if (await _couponRepo.Query().AnyAsync(c => c.Code == dto.Code.ToUpperInvariant() && !c.IsDeleted))
                 throw new ArgumentException("Ya existe un cupón con ese código");
 
@@ -240,10 +257,14 @@ namespace Ecommerce.Application.Services.Coupons
                 IsActive = true
             };
 
+            await ValidateProductReferencesAsync(dto.ApplicableProductIds, dto.ExcludedProductIds, dto.ApplicableCategoryIds);
+            foreach (var productId in dto.ExcludedProductIds?.Distinct() ?? Enumerable.Empty<Guid>())
+                coupon.CouponExcludedProducts.Add(new CouponExcludedProduct { Coupon = coupon, ProductId = productId });
+
             // Add categories
             if (dto.ApplicableCategoryIds != null && dto.ApplicableCategoryIds.Any())
             {
-                foreach (var catId in dto.ApplicableCategoryIds)
+                foreach (var catId in dto.ApplicableCategoryIds.Distinct())
                 {
                     coupon.CouponCategories.Add(new CouponCategory { Coupon = coupon, CategoryId = catId });
                 }
@@ -252,7 +273,7 @@ namespace Ecommerce.Application.Services.Coupons
             // Add products
             if (dto.ApplicableProductIds != null && dto.ApplicableProductIds.Any())
             {
-                foreach (var prodId in dto.ApplicableProductIds)
+                foreach (var prodId in dto.ApplicableProductIds.Distinct())
                 {
                     coupon.CouponProducts.Add(new CouponProduct { Coupon = coupon, ProductId = prodId });
                 }
@@ -277,6 +298,7 @@ namespace Ecommerce.Application.Services.Coupons
                 CreatedAt = coupon.CreatedAt,
                 ApplicableCategoryIds = coupon.CouponCategories.Select(cc => cc.CategoryId).ToList(),
                 ApplicableProductIds = coupon.CouponProducts.Select(cp => cp.ProductId).ToList(),
+                ExcludedProductIds = coupon.CouponExcludedProducts.Select(x => x.ProductId).ToList(),
                 IsValid = true
             };
         }
@@ -286,9 +308,12 @@ namespace Ecommerce.Application.Services.Coupons
             var coupon = await _couponRepo.Query()
                 .Include(c => c.CouponCategories)
                 .Include(c => c.CouponProducts)
+                .Include(c => c.CouponExcludedProducts)
                 .FirstOrDefaultAsync(c => c.CouponId == couponId && !c.IsDeleted);
 
             if (coupon == null) return null;
+
+            ValidateDefinition((CouponDiscountType)(dto.DiscountType ?? (int)coupon.DiscountType), dto.Value ?? coupon.Value, dto.StartDate ?? coupon.StartDate, dto.EndDate ?? coupon.EndDate);
 
             if (dto.DiscountType.HasValue)
                 coupon.DiscountType = (CouponDiscountType)dto.DiscountType.Value;
@@ -314,24 +339,33 @@ namespace Ecommerce.Application.Services.Coupons
             if (dto.IsActive.HasValue)
                 coupon.IsActive = dto.IsActive.Value;
 
-            // Update categories
-            if (dto.ApplicableCategoryIds != null)
+            await ValidateProductReferencesAsync(dto.ApplicableProductIds, dto.ExcludedProductIds, dto.ApplicableCategoryIds);
+            if (dto.ExcludedProductIds != null)
             {
-                coupon.CouponCategories.Clear();
-                foreach (var catId in dto.ApplicableCategoryIds)
-                {
-                    coupon.CouponCategories.Add(new CouponCategory { CouponId = coupon.CouponId, CategoryId = catId });
-                }
+                var desired = dto.ExcludedProductIds.Distinct().ToHashSet();
+                foreach (var existing in coupon.CouponExcludedProducts.Where(x => !desired.Contains(x.ProductId)).ToList())
+                    coupon.CouponExcludedProducts.Remove(existing);
+                foreach (var productId in desired.Where(id => !coupon.CouponExcludedProducts.Any(x => x.ProductId == id)))
+                    coupon.CouponExcludedProducts.Add(new CouponExcludedProduct { CouponId = coupon.CouponId, ProductId = productId });
             }
 
-            // Update products
+            // Keep retained join entities tracked; replacing an unchanged composite key
+            // with a second object causes an EF identity conflict.
+            if (dto.ApplicableCategoryIds != null)
+            {
+                var desired = dto.ApplicableCategoryIds.Distinct().ToHashSet();
+                foreach (var item in coupon.CouponCategories.Where(x => !desired.Contains(x.CategoryId)).ToList())
+                    coupon.CouponCategories.Remove(item);
+                foreach (var id in desired.Where(id => !coupon.CouponCategories.Any(x => x.CategoryId == id)))
+                    coupon.CouponCategories.Add(new CouponCategory { CouponId = coupon.CouponId, CategoryId = id });
+            }
             if (dto.ApplicableProductIds != null)
             {
-                coupon.CouponProducts.Clear();
-                foreach (var prodId in dto.ApplicableProductIds)
-                {
-                    coupon.CouponProducts.Add(new CouponProduct { CouponId = coupon.CouponId, ProductId = prodId });
-                }
+                var desired = dto.ApplicableProductIds.Distinct().ToHashSet();
+                foreach (var item in coupon.CouponProducts.Where(x => !desired.Contains(x.ProductId)).ToList())
+                    coupon.CouponProducts.Remove(item);
+                foreach (var id in desired.Where(id => !coupon.CouponProducts.Any(x => x.ProductId == id)))
+                    coupon.CouponProducts.Add(new CouponProduct { CouponId = coupon.CouponId, ProductId = id });
             }
 
             _couponRepo.Update(coupon);
@@ -353,6 +387,7 @@ namespace Ecommerce.Application.Services.Coupons
                 CreatedAt = coupon.CreatedAt,
                 ApplicableCategoryIds = coupon.CouponCategories.Select(cc => cc.CategoryId).ToList(),
                 ApplicableProductIds = coupon.CouponProducts.Select(cp => cp.ProductId).ToList(),
+                ExcludedProductIds = coupon.CouponExcludedProducts.Select(x => x.ProductId).ToList(),
                 IsValid = coupon.IsActive && coupon.StartDate <= DateTime.UtcNow && coupon.EndDate >= DateTime.UtcNow &&
                           (!coupon.MaxUses.HasValue || coupon.UsesCount < coupon.MaxUses.Value)
             };
@@ -523,20 +558,18 @@ namespace Ecommerce.Application.Services.Coupons
         public async Task<List<CouponResponseDto>> GetAvailableCouponsForUserAsync(Guid userId, decimal cartTotal)
         {
             var now = DateTime.UtcNow;
-            var userCouponHistory = await _couponUserRepo.Query()
-                .Where(cu => cu.UserId == userId)
-                .Select(cu => cu.CouponId)
-                .ToListAsync();
-
             var availableCoupons = await _couponRepo.Query()
                 .Include(c => c.CouponCategories)
                 .Include(c => c.CouponProducts)
+                .Include(c => c.CouponExcludedProducts)
                 .Where(c => !c.IsDeleted 
                     && c.IsActive 
+                    && (!c.AssignedUserId.HasValue || c.AssignedUserId == userId)
+                    && (c.DiscountType == CouponDiscountType.Percentage || c.DiscountType == CouponDiscountType.FixedAmount)
+                    && c.Value > 0 && (c.DiscountType != CouponDiscountType.Percentage || c.Value <= 100)
                     && c.StartDate <= now 
                     && c.EndDate >= now
-                    && (!c.MaxUses.HasValue || c.UsesCount < c.MaxUses.Value)
-                    && !userCouponHistory.Contains(c.CouponId)) // User hasn't used this coupon
+                    && (!c.MaxUses.HasValue || c.UsesCount < c.MaxUses.Value))
                 .ToListAsync();
 
             // Filter by user usage limit
@@ -572,12 +605,34 @@ namespace Ecommerce.Application.Services.Coupons
                     CreatedAt = coupon.CreatedAt,
                     ApplicableCategoryIds = coupon.CouponCategories.Select(cc => cc.CategoryId).ToList(),
                     ApplicableProductIds = coupon.CouponProducts.Select(cp => cp.ProductId).ToList(),
+                    ExcludedProductIds = coupon.CouponExcludedProducts.Select(x => x.ProductId).ToList(),
                     IsValid = true,
                     DiscountAmount = 0 // Will be calculated when applied
                 });
             }
 
             return availableForUser;
+        }
+
+        private async Task ValidateProductReferencesAsync(List<Guid>? included, List<Guid>? excluded, List<int>? categories)
+        {
+            var ids = (included ?? new()).Concat(excluded ?? new()).Distinct().ToList();
+            if (ids.Count > 0 && await _productRepo.Query().CountAsync(x => ids.Contains(x.Id)) != ids.Count)
+                throw new ArgumentException("Uno o más productos no existen.");
+            var categoryIds = (categories ?? new()).Distinct().ToList();
+            if (categoryIds.Count > 0 && await _categoryRepo.Query().CountAsync(x => categoryIds.Contains(x.CategoryId)) != categoryIds.Count)
+                throw new ArgumentException("Una o más categorías no existen.");
+            if ((included ?? new()).Intersect(excluded ?? new()).Any())
+                throw new ArgumentException("Un producto no puede estar incluido y excluido a la vez.");
+        }
+
+        private static void ValidateDefinition(CouponDiscountType type, decimal value, DateTime start, DateTime end)
+        {
+            if (type is not (CouponDiscountType.Percentage or CouponDiscountType.FixedAmount))
+                throw new ArgumentException("Solo se admiten cupones de porcentaje o importe fijo.");
+            if (value <= 0 || (type == CouponDiscountType.Percentage && value > 100))
+                throw new ArgumentException("El descuento debe ser positivo y el porcentaje no puede superar 100%.");
+            if (end <= start) throw new ArgumentException("La fecha final debe ser posterior a la fecha inicial.");
         }
 
         public async Task<List<CouponUser>> GetUserCouponHistoryAsync(Guid userId)

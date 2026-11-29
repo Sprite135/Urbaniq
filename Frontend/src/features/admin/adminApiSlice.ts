@@ -51,6 +51,7 @@ export interface Coupon {
   createdAt: string;
   applicableCategoryIds: number[];
   applicableProductIds: string[];
+  excludedProductIds?: string[];
   isValid: boolean;
 }
 
@@ -101,6 +102,7 @@ interface CreateCouponRequest {
   endDate?: string;
   applicableCategoryIds?: number[];
   applicableProductIds?: string[];
+  excludedProductIds?: string[];
 }
 
 interface UpdateCouponRequest {
@@ -114,6 +116,7 @@ interface UpdateCouponRequest {
   isActive?: boolean;
   applicableCategoryIds?: number[];
   applicableProductIds?: string[];
+  excludedProductIds?: string[];
 }
 
 export const adminApiSlice = apiSlice.injectEndpoints({

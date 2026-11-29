@@ -9,8 +9,8 @@ namespace Ecommerce.Application.DTOs.Coupons
         public string Code { get; set; } = string.Empty;
 
         [Required]
-        [Range(1, 4)]
-        public int DiscountType { get; set; } // 1 = Percentage, 2 = FixedAmount, 3 = FreeShipping, 4 = BuyXGetY
+        [Range(1, 2)]
+        public int DiscountType { get; set; } // 1 = Percentage, 2 = FixedAmount (implemented checkout methods)
 
         [Required]
         [Range(0.01, double.MaxValue)]

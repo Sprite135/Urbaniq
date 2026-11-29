@@ -65,6 +65,7 @@ namespace Ecommerce.Application.Services.Catalog
                 throw new ArgumentException($"Category with ID {productDto.CategoryId} not found.");
             }
 
+            var specifications = ParseSpecifications(productDto.SpecificationsJson);
             var normalizedVariants = NormalizeVariants(productDto.Variants);
             if (normalizedVariants.Count == 0)
             {
@@ -104,6 +105,7 @@ namespace Ecommerce.Application.Services.Catalog
                 images,
                 normalizedColors);
             product.Image = product.ProductImages[0].ImageUrl;
+            if (specifications != null) SyncSpecifications(product, specifications);
 
             await _productRepo.AddAsync(product);
             await _unitOfWork.SaveChangesAsync();
@@ -113,6 +115,7 @@ namespace Ecommerce.Application.Services.Catalog
         public async Task<bool> UpdateProductAsync(Guid id, CreateProductRequestDto productDto, IReadOnlyCollection<IFormFile> images)
         {
             var product = await _productRepo.Query()
+                .Include(p => p.Specifications)
                 .Include(p => p.ProductImages)
                 .Include(p => p.Variants)
                 .FirstOrDefaultAsync(p => p.Id == id);
@@ -130,6 +133,7 @@ namespace Ecommerce.Application.Services.Catalog
                 throw new ArgumentException($"Category with ID {productDto.CategoryId} not found.");
             }
 
+            var specifications = ParseSpecifications(productDto.SpecificationsJson);
             var normalizedVariants = NormalizeVariants(productDto.Variants);
             if (normalizedVariants.Count == 0)
             {
@@ -161,6 +165,7 @@ namespace Ecommerce.Application.Services.Catalog
                 images,
                 normalizedColors);
             product.Image = product.ProductImages[0].ImageUrl;
+            if (specifications != null) SyncSpecifications(product, specifications);
 
             _productRepo.Update(product);
             await _unitOfWork.SaveChangesAsync();
@@ -188,6 +193,7 @@ namespace Ecommerce.Application.Services.Catalog
                 .AsNoTracking()
                 .Include(p => p.Category)
                 .Include(p => p.SubCategory)
+                .Include(p => p.Specifications)
                 .Include(p => p.ProductImages)
                 .Include(p => p.Variants)
                 .FirstOrDefaultAsync(p => p.Id == productId);
@@ -197,7 +203,9 @@ namespace Ecommerce.Application.Services.Catalog
                 throw new ArgumentException($"Product with ID {productId} not found");
             }
 
-            return _mapper.Map<ProductResponseDto>(product);
+            var response = _mapper.Map<ProductResponseDto>(product);
+            response.Specifications = product.Specifications.ToDictionary(x => x.SpecKey, x => x.SpecValue);
+            return response;
         }
 
 
@@ -207,11 +215,15 @@ namespace Ecommerce.Application.Services.Catalog
                 .AsNoTracking()
                 .Include(p => p.Category)
                 .Include(p => p.SubCategory)
+                .Include(p => p.Specifications)
                 .Include(p => p.ProductImages)
                 .Include(p => p.Variants)
                 .FirstOrDefaultAsync(p => p.Slug == slug);
 
-            return product == null ? null : _mapper.Map<ProductResponseDto>(product);
+            if (product == null) return null;
+            var response = _mapper.Map<ProductResponseDto>(product);
+            response.Specifications = product.Specifications.ToDictionary(x => x.SpecKey, x => x.SpecValue);
+            return response;
         }
 
         public async Task<PagedResult<ProductResponseDto>> GetAllProductsAsync(
@@ -832,6 +844,35 @@ namespace Ecommerce.Application.Services.Catalog
 
             var suffix = Guid.NewGuid().ToString("N")[..6];
             return $"{slug}-{suffix}";
+        }
+
+        private static Dictionary<string, string>? ParseSpecifications(string? json)
+        {
+            if (json == null) return null;
+            Dictionary<string, string>? values;
+            try { values = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(json); }
+            catch (System.Text.Json.JsonException) { throw new ArgumentException("Las especificaciones deben ser un objeto JSON de texto."); }
+            if (values == null || values.Count > 50) throw new ArgumentException("Se admiten hasta 50 especificaciones.");
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in values)
+            {
+                var key = pair.Key.Trim(); var value = pair.Value?.Trim();
+                if (key.Length is < 1 or > 100 || string.IsNullOrWhiteSpace(value) || value.Length > 500 || !result.TryAdd(key, value))
+                    throw new ArgumentException("Cada especificación necesita un nombre único (hasta 100 caracteres) y un valor (hasta 500).");
+            }
+            return result;
+        }
+
+        private static void SyncSpecifications(Product product, Dictionary<string, string> values)
+        {
+            foreach (var item in product.Specifications.Where(x => !values.ContainsKey(x.SpecKey)).ToList())
+                product.Specifications.Remove(item);
+            foreach (var pair in values)
+            {
+                var existing = product.Specifications.FirstOrDefault(x => x.SpecKey.Equals(pair.Key, StringComparison.OrdinalIgnoreCase));
+                if (existing != null) existing.SpecValue = pair.Value;
+                else product.Specifications.Add(new PcSpecification { ProductId = product.Id, SpecKey = pair.Key, SpecValue = pair.Value, DataType = "String" });
+            }
         }
 
         private async Task SyncProductImagesAsync(

@@ -66,7 +66,7 @@ Ideal para portafolio profesional y demostración de habilidades técnicas para 
 - ✅ CORS configurado
 
 ### 📊 Calidad y Testing
-- ✅ 189 pruebas automatizadas entre backend, frontend y E2E
+- ✅ Pruebas automatizadas de backend, frontend y E2E
 - ✅ Clean Architecture
 - ✅ SOLID principles
 - ✅ Repository Pattern + Unit of Work
@@ -542,3 +542,20 @@ Para preguntas o soporte:
 ---
 
 **Última actualización:** Septiembre 2026
+
+
+## Integridad y funciones del catálogo — 29/11/2026
+
+La base local conserva 22 tablas funcionales. La migración `AlignRelationsAndCatalogFeatures` agrega relaciones de CouponUsers con Users/Orders y de Coupons con AutoCouponRules y su destinatario. El modelo actual tiene 32 claves foráneas. También se aplicó la migración pendiente PreserveHistoricalOrderReferences: los pedidos conservan sus snapshots y sus referencias históricas son opcionales. No se eliminaron tablas ni registros comerciales.
+
+Las imágenes principales existentes se incorporan a ProductImages cuando el producto todavía no tiene galería. Las rutas permanecen iguales. Las especificaciones de PcSpecifications se consultan en el detalle público y se editan en el formulario de producto, con formato `Nombre: valor`, una por línea. Omitir SpecificationsJson en una petición existente conserva sus datos; enviar `{}` permite vaciarlos.
+
+En Administración → Cupones se pueden seleccionar productos incluidos y excluidos y administrar beneficios automáticos. Un carrito que contenga un producto excluido no puede utilizar ese cupón. Las reglas admiten primera compra (sin compras pagadas), evento con fechas y monto mínimo del carrito calculado en el servidor. El cliente solicita sus beneficios mediante POST desde Cupones disponibles. Cada regla emite como máximo un beneficio por cuenta; el código queda vinculado a su destinatario y un índice único protege las solicitudes simultáneas. Cumpleaños, referidos y abandono de carrito se rechazan porque todavía no existen datos y procesos suficientes para verificarlos. No se generan promociones de demostración durante la migración.
+
+AuditLogs y OutboxEmails mantienen su independencia intencional. No necesitan claves foráneas artificiales para registrar cambios genéricos o procesar correos.
+
+La migración se comprobó en una copia de SQL Server antes de aplicarla a la base de desarrollo. La solución incluye pruebas de exclusiones, emisión de beneficios y especificaciones.
+
+El verificador `tools/DatabaseVerification` solo acepta una copia restaurada denominada Urbaniq_IntegrityTests, nunca EcommerceDb. Sus casos revierten o retiran sus fixtures. Las suites habituales permanecen en `tests/Ecommerce.UnitTests` y `tests/Ecommerce.IntegrationTests`.
+
+Para reiniciar sin cargar datos de demostración se pueden pasar `--Database:SeedDemoCatalog=false --Database:SeedAdmin=false`. Estas opciones explícitas ahora se respetan también en Development; el comportamiento predeterminado de los perfiles se conserva.

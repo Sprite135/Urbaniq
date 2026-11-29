@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useGetAllCouponsQuery, useCreateCouponMutation, useUpdateCouponMutation, useDeleteCouponMutation } from './adminApiSlice';
-import { useGetCategoriesQuery } from '../catalog/catalogApiSlice';
+import AutomaticCouponRules from './AutomaticCouponRules';
+import { useGetCategoriesQuery, useGetProductsQuery } from '../catalog/catalogApiSlice';
 import { toast } from 'react-toastify';
 import { Plus, X, Trash2, Tag, Calendar, Percent, DollarSign, Users, Activity } from 'lucide-react';
 import { getApiErrorMessage } from '@/app/apiError';
@@ -10,6 +11,8 @@ import AdminLoadError from './AdminLoadError';
 const CouponManagementPage = () => {
   const { data: couponsData, isLoading, isError, refetch } = useGetAllCouponsQuery({ pageNumber: 1, pageSize: 50 });
   const { data: categories } = useGetCategoriesQuery();
+  const [productSearch, setProductSearch] = useState('');
+  const { data: products } = useGetProductsQuery({ pageNumber: 1, pageSize: 50, search: productSearch });
   const [createCoupon, { isLoading: isCreating }] = useCreateCouponMutation();
   const [updateCoupon, { isLoading: isUpdating }] = useUpdateCouponMutation();
   const [deleteCoupon, { isLoading: isDeleting }] = useDeleteCouponMutation();
@@ -30,6 +33,7 @@ const CouponManagementPage = () => {
     isActive: true,
     applicableCategoryIds: [] as number[],
     applicableProductIds: [] as string[],
+    excludedProductIds: [] as string[],
   });
 
   const resetForm = () => {
@@ -45,6 +49,7 @@ const CouponManagementPage = () => {
       isActive: true,
       applicableCategoryIds: [],
       applicableProductIds: [],
+      excludedProductIds: [],
     });
     setEditingCoupon(null);
   };
@@ -64,6 +69,7 @@ const CouponManagementPage = () => {
         isActive: coupon.isActive,
         applicableCategoryIds: coupon.applicableCategoryIds || [],
         applicableProductIds: coupon.applicableProductIds || [],
+        excludedProductIds: coupon.excludedProductIds || [],
       });
     } else {
       resetForm();
@@ -89,8 +95,9 @@ const CouponManagementPage = () => {
         minOrderAmount: formData.minOrderAmount > 0 ? formData.minOrderAmount : undefined,
         maxUses: formData.maxUses > 0 ? formData.maxUses : undefined,
         maxUsesPerUser: formData.maxUsesPerUser > 0 ? formData.maxUsesPerUser : undefined,
-        applicableCategoryIds: formData.applicableCategoryIds.length > 0 ? formData.applicableCategoryIds : undefined,
-        applicableProductIds: formData.applicableProductIds.length > 0 ? formData.applicableProductIds : undefined,
+        applicableCategoryIds: formData.applicableCategoryIds,
+        applicableProductIds: formData.applicableProductIds,
+        excludedProductIds: formData.excludedProductIds,
       };
 
       if (editingCoupon) {
@@ -133,6 +140,7 @@ const CouponManagementPage = () => {
 
   return (
     <div className="space-y-6">
+      <AutomaticCouponRules />
       <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
         <div>
           <p className="text-[11px] font-black uppercase tracking-[0.3em] text-[#9d731e]">Marketing</p>
@@ -442,8 +450,22 @@ const CouponManagementPage = () => {
                 <span className="text-sm font-bold text-[#514b43]">Cupón activo</span>
               </label>
 
+              <fieldset className="space-y-3">
+                <legend className="font-bold text-sm">Productos del cupón</legend>
+                <p className="text-xs text-gray-500">Sin selección incluida, no se limita por producto. Un carrito con un producto excluido no puede usar este cupón.</p>
+                <label className="block text-sm">Buscar productos<input value={productSearch} onChange={e => setProductSearch(e.target.value)} className="mt-1 block w-full rounded border p-2" placeholder="Nombre del producto" /></label>
+                {(['applicableProductIds', 'excludedProductIds'] as const).map(field => <div key={field} className="text-sm">
+                  <p className="font-semibold">{field === 'applicableProductIds' ? 'Productos incluidos' : 'Productos excluidos'} ({formData[field].length})</p>
+                  <div className="mt-1 max-h-40 overflow-auto rounded border p-2">
+                    {products?.items.map(product => <label key={product.id} className="flex items-center gap-2 py-1">
+                      <input type="checkbox" checked={formData[field].includes(product.id)} onChange={e => setFormData({ ...formData, [field]: e.target.checked ? [...formData[field], product.id] : formData[field].filter(id => id !== product.id) })} />
+                      {product.productName}
+                    </label>)}
+                  </div>
+                </div>)}
+              </fieldset>
               {categories && categories.length > 0 && (
-                <div>
+              <div>
                   <span className="text-xs font-black uppercase tracking-[0.18em] text-[#514b43] block mb-3">
                     Categorías aplicables (opcional)
                   </span>

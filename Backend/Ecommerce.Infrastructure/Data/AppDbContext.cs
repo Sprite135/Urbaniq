@@ -52,6 +52,17 @@ namespace Ecommerce.Infrastructure.Data
             modelBuilder.Entity<OutboxEmail>().Property(e => e.Subject).HasMaxLength(500);
             modelBuilder.Entity<AuditLog>().HasIndex(e => new { e.EntityId, e.AtUtc });
 
+            modelBuilder.Entity<CouponUser>().HasOne<User>().WithMany()
+                .HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<CouponUser>().HasOne<Order>().WithMany()
+                .HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Coupon>().HasOne<AutoCouponRule>().WithMany()
+                .HasForeignKey(x => x.AutoCouponRuleId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Coupon>().HasOne<User>().WithMany()
+                .HasForeignKey(x => x.AssignedUserId).OnDelete(DeleteBehavior.NoAction);
+            modelBuilder.Entity<Coupon>().HasIndex(x => new { x.AutoCouponRuleId, x.AssignedUserId })
+                .IsUnique().HasFilter("[AutoCouponRuleId] IS NOT NULL AND [AssignedUserId] IS NOT NULL");
+
             // Composite keys for many-to-many
             modelBuilder.Entity<CouponCategory>()
                 .HasKey(cc => new { cc.CouponId, cc.CategoryId });

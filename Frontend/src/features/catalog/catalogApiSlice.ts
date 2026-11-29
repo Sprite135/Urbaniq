@@ -28,6 +28,7 @@ export interface Product {
   images: string[];
   imagesByColor: Record<string, string[]>;
   imageEntries: ProductImageEntry[];
+  specifications?: Record<string, string>;
   size: string;
   color: string;
   availableSizes: string[];

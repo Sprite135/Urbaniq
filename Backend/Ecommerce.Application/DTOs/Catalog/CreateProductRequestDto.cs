@@ -9,6 +9,8 @@ namespace Ecommerce.Application.DTOs.Catalog
         /// <summary>
         /// Display name of the product (e.g., "Classic Fit Crew Neck T-Shirt").
         /// </summary>
+        public string? SpecificationsJson { get; set; }
+
         public string ProductName { get; set; } = null!;
 
         /// <summary>

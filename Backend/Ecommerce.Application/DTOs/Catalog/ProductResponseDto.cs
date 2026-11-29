@@ -6,6 +6,7 @@ namespace Ecommerce.Application.DTOs.Catalog
     /// </summary>
     public class ProductResponseDto
     {
+        public Dictionary<string, string> Specifications { get; set; } = new();
         public Guid Id { get; set; }
         public string ProductName { get; set; } = null!;
         public string SKU { get; set; } = null!;

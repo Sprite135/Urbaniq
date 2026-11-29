@@ -499,8 +499,8 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
 // Creating the initial administrator is an installation task. Avoid querying the
 // database before Kestrel starts in production, because a transient SQL outage
 // would otherwise prevent the App Service container from opening its port.
-var seedAdmin = !app.Environment.IsProduction()
-    || builder.Configuration.GetValue<bool>("Database:SeedAdmin");
+var seedAdmin = builder.Configuration.GetValue<bool?>("Database:SeedAdmin")
+    ?? !app.Environment.IsProduction();
 
 if (seedAdmin)
 {
@@ -515,8 +515,8 @@ else
 // Demo catalog seeding generates sample products, stock, and promotional discounts.
 // Never run it in production unless an operator explicitly opts in; the admin catalog
 // is the source of truth for a real shop's inventory and prices.
-var seedDemoCatalog = !app.Environment.IsProduction()
-    || builder.Configuration.GetValue<bool>("Database:SeedDemoCatalog");
+var seedDemoCatalog = builder.Configuration.GetValue<bool?>("Database:SeedDemoCatalog")
+    ?? !app.Environment.IsProduction();
 
 if (seedDemoCatalog)
 {

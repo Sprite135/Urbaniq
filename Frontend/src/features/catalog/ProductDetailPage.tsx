@@ -461,6 +461,12 @@ const ProductDetailPage: React.FC = () => {
             <div className="mt-8 border-t border-[#e5e7eb] dark:border-[#26282e] pt-6">
               <h2 className="text-[11px] font-black uppercase tracking-[0.25em] text-[#111827] dark:text-[#ece7dd]">Detalles del producto</h2>
               <p className="mt-4 text-sm leading-7 text-[#374151] dark:text-[#9ca3af]">{product.description}</p>
+              {Object.keys(product.specifications || {}).length > 0 && <section className="mt-6" aria-label="Especificaciones técnicas">
+                <h3 className="mb-3 font-bold">Especificaciones técnicas</h3>
+                <dl className="divide-y divide-gray-200 dark:divide-gray-700">
+                  {Object.entries(product.specifications || {}).map(([key, value]) => <div key={key} className="grid grid-cols-2 gap-4 py-2 text-sm"><dt className="font-medium">{key}</dt><dd>{value}</dd></div>)}
+                </dl>
+              </section>}
               <dl className="mt-5 grid gap-px overflow-hidden bg-[#e8e0d0] text-sm sm:grid-cols-2">
                 <div className="flex justify-between gap-4 bg-white dark:bg-[#0e0f12] p-4">
                   <dt className="text-[#6b7280] dark:text-[#8a8478]">SKU</dt>
