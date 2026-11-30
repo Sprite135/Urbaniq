@@ -487,15 +487,9 @@ services:
 
 ---
 
-## 🤝 Contribución
+## Contribución
 
-Las contribuciones son bienvenidas. Por favor:
-
-1. Fork el proyecto
-2. Crea una rama para tu feature (`git checkout -b feature/AmazingFeature`)
-3. Commit tus cambios (`git commit -m 'Add some AmazingFeature'`)
-4. Push a la rama (`git push origin feature/AmazingFeature`)
-5. Abre un Pull Request
+Para comentar un problema o sugerir una mejora, abre un [issue en GitHub](https://github.com/Sprite135/Urbaniq/issues).
 
 ---
 
@@ -518,45 +512,6 @@ Estas credenciales son ficticias y se usan únicamente en la demostración local
 
 Este proyecto es para propósitos educativos y de portafolio.
 
----
-
-## 👨‍💻 Autor
-
-**Desarrollado por:** [Tu Nombre]
-
-**LinkedIn:** [Tu LinkedIn]
-**GitHub:** [Sprite135](https://github.com/Sprite135)
-
----
-
-## 🎓 Propósito del Proyecto
-
-Este proyecto fue desarrollado como:
-- ✅ Portafolio profesional para posiciones junior en Perú
-- ✅ Demostración de habilidades técnicas en .NET y React
-- ✅ Proyecto académico para presentación universitaria
-- ✅ Ejemplo de Clean Architecture y mejores prácticas
-
----
-
-## 📞 Soporte
-
-Para preguntas o soporte:
-- Abre un issue en GitHub
-- Contacta por LinkedIn
-- Email: [tu-email@ejemplo.com]
-
----
-
-## 🙏 Agradecimientos
-
-- Microsoft por .NET y ASP.NET Core
-- React community por las herramientas modernas
-- Open source community por las librerías utilizadas
-
----
-
-**Última actualización:** Septiembre 2026
 
 
 ## Integridad y funciones del catálogo — 29/11/2026
