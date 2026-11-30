@@ -1,6 +1,22 @@
-# 🛒 Urbaniq - E-commerce Platform
+# Urbaniq
 
-Plataforma académica de e-commerce desarrollada con Clean Architecture. Los datos comerciales, pagos y comprobantes incluidos son de demostración y no tienen validez comercial ni fiscal.
+Mi proyecto de portafolio es una tienda virtual de componentes de computadora. Puedes explorar el catálogo, elegir una variante, agregarla al carrito y hacer un pedido. El panel de administración permite gestionar productos, inventario y pedidos.
+
+**Sebastian Cumpa** · [Perfil de GitHub](https://github.com/Sprite135)
+
+![Catálogo de Urbaniq](docs/screenshots/urbaniq-catalogo.jpg)
+
+## Cómo se guarda una compra
+
+Cuando el cliente confirma el pedido, el backend valida el stock y calcula el total. El pedido, sus líneas y la actualización de inventario se guardan dentro de una transacción en SQL Server.
+
+- `Orders` guarda la cabecera del pedido.
+- `OrderItems` guarda cada producto comprado con su cantidad y su precio unitario. La clave foránea `OrderId` conecta las líneas con el pedido.
+- Cada línea conserva el precio de la compra, así que el historial se puede consultar aunque cambie el precio del catálogo.
+
+El frontend usa **React y TypeScript**. El backend usa **C#, ASP.NET Core y .NET 8**, con **Entity Framework Core y SQL Server**.
+
+Los pagos y comprobantes del proyecto son de demostración.
 
 > **Empresa ficticia:** Urbaniq Tecnología Académica S.A.C. — RUC 20000000000 (no válido) — Av. de la Innovación 123, Lima (dirección ficticia) — soporte@urbaniq.example.
 
@@ -40,7 +56,6 @@ Urbaniq es una plataforma de e-commerce completa con:
 - **Pagos:** Stripe, Mercado Pago y Yape sandbox automático; Yape/Plin manual para comprobantes de demostración
 - **Admin Panel:** Panel de administración completo
 
-Ideal para portafolio profesional y demostración de habilidades técnicas para posiciones junior en Perú.
 
 ---
 
