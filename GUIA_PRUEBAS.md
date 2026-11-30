@@ -393,10 +393,6 @@ sqllocaldb create UrbaniqDb
 
 ## 📝 **DOCUMENTACIÓN ADICIONAL**
 
-- `IMPLEMENTATION_COMPLETE.md` - Lista completa de features
-- `QUE_FALTA.md` - Lo que falta para 100% enterprise-grade
-- `IMAGES_ADMIN_STATUS.md` - Sistema de imágenes
-- `IMAGES_DISPLAY_STATUS.md` - Visualización de imágenes
 
 ---
 
