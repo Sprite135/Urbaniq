@@ -18,7 +18,7 @@ Sebastian Cumpa · [Perfil de GitHub](https://github.com/Sprite135)
 
 En el checkout, el backend revisa el stock y calcula el total con los precios de la base de datos. El pedido, sus líneas y el cambio de inventario se guardan dentro de una transacción de SQL Server.
 
-Las mejoras de integridad, galerías, especificaciones y cupones están en la [rama actualizada](https://github.com/Sprite135/Urbaniq/tree/codex/actualizaciones-urbaniq).
+Las mejoras de integridad, galerías, especificaciones y cupones están en la [rama actualizada](https://github.com/Sprite135/Urbaniq/tree/actualizaciones-urbaniq).
 
 ## Estructura del proyecto
 
