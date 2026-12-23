@@ -63,3 +63,9 @@ npm --prefix Frontend test
 - [Ejecución con Docker](DOCKER_SETUP.md)
 - [Respaldo de base de datos](BACKUP_SETUP.md)
 - [Demostración de Yape y Plin](YAPE_PLIN_DEMO_GUIDE.md)
+
+## Licencia
+
+Distribuido bajo la licencia MIT. Ver [LICENSE](LICENSE).
+
+Las marcas, nombres comerciales e imágenes de productos de terceros que aparecen en el catálogo de demostración pertenecen a sus respectivos propietarios y se usan únicamente con fines educativos.
