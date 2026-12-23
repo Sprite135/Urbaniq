@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useDispatch, useSelector, useStore } from 'react-redux';
+import type { RootState } from '@/app/store';
 import { selectCurrentUser, setCredentials } from '../auth/authSlice';
 import { useUpdateProfileMutation, useSendEmailVerificationMutation } from '../auth/authApiSlice';
 import { Loader2, Mail, CheckCircle2 } from 'lucide-react';
 import { toast } from 'react-toastify';
+import ChangePasswordForm from './ChangePasswordForm';
 
 const ProfilePage: React.FC = () => {
   const user = useSelector(selectCurrentUser);
   const dispatch = useDispatch();
+  const store = useStore<RootState>();
 
   const [name, setName] = useState(user?.name || '');
   const [age, setAge] = useState(user?.age?.toString() || '');
@@ -41,14 +44,9 @@ const ProfilePage: React.FC = () => {
       // updateProfile returns { message, data: user }
       const updatedUser = response.data;
       
-      // Update local storage / redux with the new user data
-      // We must preserve the existing access token
-      const currentToken = localStorage.getItem('ecommerce.auth');
-      if (currentToken) {
-        const parsedState = JSON.parse(currentToken);
-        if (parsedState.token) {
-          dispatch(setCredentials({ user: updatedUser, accessToken: parsedState.token, refreshToken: parsedState.refreshToken || '' }));
-        }
+      const current = store.getState().auth;
+      if (current.token && current.user?.userId === user?.userId && updatedUser?.userId === user?.userId) {
+        dispatch(setCredentials({ user: updatedUser, accessToken: current.token, refreshToken: '' }));
       }
 
       toast.success('¡Perfil actualizado exitosamente!');
@@ -160,6 +158,7 @@ const ProfilePage: React.FC = () => {
             </div>
           </form>
         </div>
+        <ChangePasswordForm />
       </div>
     </div>
   );

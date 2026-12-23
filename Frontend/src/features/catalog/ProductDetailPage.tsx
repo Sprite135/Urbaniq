@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useGetProductBySlugQuery, useGetProductsByCategoryQuery } from './catalogApiSlice';
 import { MapPin, ShieldCheck, ShoppingBag, Truck, Star, MessageSquare } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
@@ -17,14 +17,14 @@ const formatPrice = (value: number) =>
   new Intl.NumberFormat('es-PE', {
     style: 'currency',
     currency: 'PEN',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 
 const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const dispatch = useDispatch();
   const navigate = useNavigate();
-  const location = useLocation();
   const token = useSelector((state: { auth: { token: string | null } }) => state.auth.token);
   const { data: product, isLoading, isError } = useGetProductBySlugQuery(slug || '');
   const { data: reviewsData, isLoading: reviewsLoading } = useGetReviewsQuery({ productId: product?.id || '', pageNumber: 1, pageSize: 10 }, { skip: !product?.id });
@@ -203,7 +203,7 @@ const ProductDetailPage: React.FC = () => {
     }
 
     if (!token) {
-      navigate(`${location.pathname}?auth=login&redirectTo=%2Fcheckout`);
+      navigate('/login?redirectTo=%2Fcheckout');
       return;
     }
 
@@ -453,7 +453,7 @@ const ProductDetailPage: React.FC = () => {
                 </span>
                 <span className="flex items-center gap-3">
                   <ShieldCheck className="h-4 w-4 text-[#9d731e]" />
-                  Producto auténtico y pago seguro
+                  Revisa las características y condiciones antes de comprar
                 </span>
               </div>
             </div>
@@ -461,6 +461,12 @@ const ProductDetailPage: React.FC = () => {
             <div className="mt-8 border-t border-[#e5e7eb] dark:border-[#26282e] pt-6">
               <h2 className="text-[11px] font-black uppercase tracking-[0.25em] text-[#111827] dark:text-[#ece7dd]">Detalles del producto</h2>
               <p className="mt-4 text-sm leading-7 text-[#374151] dark:text-[#9ca3af]">{product.description}</p>
+              {Object.keys(product.specifications || {}).length > 0 && <section className="mt-6" aria-label="Especificaciones técnicas">
+                <h3 className="mb-3 font-bold">Especificaciones técnicas</h3>
+                <dl className="divide-y divide-gray-200 dark:divide-gray-700">
+                  {Object.entries(product.specifications || {}).map(([key, value]) => <div key={key} className="grid grid-cols-2 gap-4 py-2 text-sm"><dt className="font-medium">{key}</dt><dd>{value}</dd></div>)}
+                </dl>
+              </section>}
               <dl className="mt-5 grid gap-px overflow-hidden bg-[#e8e0d0] text-sm sm:grid-cols-2">
                 <div className="flex justify-between gap-4 bg-white dark:bg-[#0e0f12] p-4">
                   <dt className="text-[#6b7280] dark:text-[#8a8478]">SKU</dt>
@@ -620,11 +626,11 @@ const ProductDetailPage: React.FC = () => {
         <div className="container mx-auto grid gap-6 py-10 text-sm text-[#374151] dark:text-[#9ca3af] md:grid-cols-3">
           <div>
             <p className="text-[11px] font-black uppercase tracking-[0.25em] text-[#111827] dark:text-[#ece7dd]">Entrega</p>
-            <p className="mt-3 leading-6">El código postal se verifica antes de agregar al carrito y se revisa durante el pago.</p>
+            <p className="mt-3 leading-6">La cobertura y el costo de envío se revisan al elegir tu dirección durante la compra.</p>
           </div>
           <div>
-            <p className="text-[11px] font-black uppercase tracking-[0.25em] text-[#111827] dark:text-[#ece7dd]">Sin devoluciones/reemplazos</p>
-            <p className="mt-3 leading-6">La política de nuestra plataforma no ofrece opciones de devolución o reemplazo una vez entregado.</p>
+            <p className="text-[11px] font-black uppercase tracking-[0.25em] text-[#111827] dark:text-[#ece7dd]">Cancelaciones y devoluciones</p>
+            <p className="mt-3 leading-6">Consulta las opciones desde el detalle de tu pedido y el centro de ayuda. Una solicitud de devolución requiere revisión y no genera un reembolso automático.</p>
           </div>
           <div>
             <p className="text-[11px] font-black uppercase tracking-[0.25em] text-[#111827] dark:text-[#ece7dd]">Soporte</p>

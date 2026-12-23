@@ -23,7 +23,7 @@ const CartPage: React.FC = () => {
   const token = useSelector((state: RootState) => state.auth.token);
   const currentUser = useSelector(selectCurrentUser);
 
-  const { data: serverCart, isLoading } = useGetCartQuery(undefined, { skip: !token });
+  const { data: serverCart, isLoading, isError: cartError, refetch: refetchCart } = useGetCartQuery(undefined, { skip: !token });
   const localItems = useSelector(selectCartItems);
   const localTotal = useSelector(selectCartTotal);
   const localCount = useSelector(selectCartCount);
@@ -33,7 +33,7 @@ const CartPage: React.FC = () => {
   const [decreaseQty] = useDecreaseQuantityMutation();
   const [validateCoupon] = useValidateCouponMutation();
   const [couponCode, setCouponCode] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discount: number } | null>(null);
+  const [couponValidation, setAppliedCoupon] = useState<{ code: string; discount: number; signature: string } | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponValidating, setCouponValidating] = useState(false);
 
@@ -56,9 +56,9 @@ const CartPage: React.FC = () => {
       }).unwrap();
       
       if (result.isValid) {
-        setAppliedCoupon({ code: result.code, discount: result.discountAmount });
+        setAppliedCoupon({ code: result.code, discount: result.discountAmount, signature: cartSignature });
         setCouponError(null);
-        toast.success('Cupón aplicado correctamente');
+        toast.success('Cupón validado. Se volverá a comprobar al continuar la compra.');
       } else {
         setCouponError(result.errorMessage || 'Cupón inválido');
         setAppliedCoupon(null);
@@ -79,6 +79,8 @@ const CartPage: React.FC = () => {
 
   const isServerCart = Boolean(token && serverCart);
   const activeServerCart = serverCart!;
+  const cartSignature = JSON.stringify([currentUser?.userId, isServerCart ? serverCart : localItems]);
+  const appliedCoupon = couponValidation?.signature === cartSignature ? couponValidation : null;
   const items = isServerCart
     ? activeServerCart.items.map((item) => ({
         cartItemId: item.cartItemId,
@@ -161,6 +163,14 @@ const CartPage: React.FC = () => {
         <div className="h-10 w-10 animate-spin rounded-full border-4 border-[#111827] border-t-transparent" />
       </div>
     );
+  }
+
+  if (token && cartError) {
+    return <div className="mx-auto max-w-xl px-4 py-12 text-center dark:text-[#ece7dd]" role="alert">
+      <h1 className="text-xl font-bold">No pudimos cargar tu carrito</h1>
+      <p className="mt-3">Revisa tu conexión y vuelve a intentarlo para consultar los productos de tu cuenta.</p>
+      <button type="button" onClick={() => { void refetchCart(); }} className="mt-5 rounded bg-[#111827] px-5 py-3 font-bold text-white">Volver a intentar</button>
+    </div>;
   }
 
   if (items.length === 0) {
@@ -273,7 +283,7 @@ const CartPage: React.FC = () => {
               {/* Available Coupons Section */}
               {token && (
                 <div className="mb-6 pb-6 border-b border-gray-100 dark:border-[#26282e]">
-                  <AvailableCoupons />
+                  <AvailableCoupons cartTotal={isServerCart ? activeServerCart.finalAmount : localTotal} />
                 </div>
               )}
               <div className="space-y-3 text-sm">
@@ -287,7 +297,7 @@ const CartPage: React.FC = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-600 dark:text-[#9ca3af]">Costo de envío</span>
-                  <span className="font-medium text-green-600 dark:text-green-400">GRATIS</span>
+                  <span className="font-medium">Se calcula al elegir dirección</span>
                 </div>
                 <div className="mt-4 p-3 bg-gray-50 dark:bg-[#1a1c21] rounded-lg">
                   <div className="flex items-center gap-2 mb-2">
@@ -336,7 +346,7 @@ const CartPage: React.FC = () => {
               </div>
 
               <button
-                onClick={() => navigate('/checkout')}
+                onClick={() => navigate(appliedCoupon ? `/checkout?coupon=${encodeURIComponent(appliedCoupon.code)}` : '/checkout')}
                 className="mt-6 flex w-full items-center justify-center gap-2 bg-[#111827] py-3.5 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#1f2740]"
               >
                 Pagar

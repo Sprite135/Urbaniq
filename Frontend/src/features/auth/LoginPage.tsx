@@ -1,10 +1,14 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useLoginMutation } from './authApiSlice';
 import { setCredentials } from './authSlice';
+import { removeFromCart, selectCartItems } from '@/features/cart/cartSlice';
+import { useAddToCartMutation } from '@/features/cart/cartApiSlice';
+import { transferGuestCart } from '@/features/cart/transferGuestCart';
+import AccountNotice from './AccountNotice';
 
 const getApiError = (error: unknown, fallback: string) => {
   const apiError = error as {
@@ -22,6 +26,9 @@ const LoginPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const guestItems = useSelector(selectCartItems);
+  const [addToCart] = useAddToCartMutation();
   const [searchParams] = useSearchParams();
   const redirectTo = searchParams.get('redirectTo') || '/account';
 
@@ -38,6 +45,7 @@ const LoginPage: React.FC = () => {
       return;
     }
 
+    setSubmitting(true);
     try {
       const response = await login({ email, password }).unwrap();
       dispatch(
@@ -47,10 +55,16 @@ const LoginPage: React.FC = () => {
           refreshToken: response.refreshToken,
         })
       );
+      if (response.user.role !== 'Admin') {
+        const failed = await transferGuestCart(guestItems, item => addToCart(item).unwrap(), key => dispatch(removeFromCart(key)));
+        if (failed) toast.warn('Algunos productos no pudieron pasarse a tu cuenta. Se conservaron en el carrito de invitado; revisa disponibilidad antes de volver a agregarlos.');
+      }
       toast.success('Sesión iniciada correctamente');
       navigate(redirectTo, { replace: true });
     } catch (requestError) {
       setError(getApiError(requestError, 'No se pudo iniciar sesión.'));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -82,6 +96,7 @@ const LoginPage: React.FC = () => {
           </div>
         )}
 
+        <AccountNotice />
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1">
             <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-[#d8d2c8]">
@@ -136,10 +151,10 @@ const LoginPage: React.FC = () => {
 
           <button
             type="submit"
-            disabled={isLoading}
+            disabled={isLoading || submitting}
             className="flex w-full items-center justify-center rounded-lg bg-primary py-3 text-sm font-medium text-white shadow-md transition-all duration-200 hover:bg-primary-700 hover:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : 'Iniciar sesión'}
+            {isLoading || submitting ? <><Loader2 className="h-5 w-5 animate-spin" /><span className="sr-only">Iniciando sesión y preparando tu carrito</span></> : 'Iniciar sesión'}
           </button>
         </form>
 

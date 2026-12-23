@@ -9,6 +9,7 @@ import PaymentProofForm from './PaymentProofForm';
 import ReturnRequestForm from './ReturnRequestForm';
 import OfflinePaymentInstructions from './OfflinePaymentInstructions';
 import ResumeCardPayment from './ResumeCardPayment';
+import MercadoPagoReturn from './MercadoPagoReturn';
 
 import { trackingSteps, getTrackingStepIndex, getOrderStatusLabel, getPaymentStatusLabel } from './orderTracking';
 
@@ -83,6 +84,7 @@ const OrderDetailPage: React.FC = () => {
           </div>
         </div>
 
+        {['mercadopago', 'mercadopago-card'].includes(order.paymentMethod) && <MercadoPagoReturn orderId={order.orderId} />}
         <div className={`mb-6 border p-4 ${getStatusColor(order.orderStatus)}`}>
           <div className="flex items-center gap-3">
             <Package className="h-5 w-5" />

@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, Loader2, Lock, Mail, User as UserIcon } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { useRegisterMutation } from './authApiSlice';
+import AccountNotice from './AccountNotice';
 
 
 const getApiError = (error: unknown, fallback: string) => {
@@ -51,7 +52,7 @@ const RegisterPage: React.FC = () => {
 
     try {
       await register({ name, email, password }).unwrap();
-      toast.success('Cuenta creada. Revisa tu correo y confirma el enlace antes de iniciar sesión.');
+      toast.success('Cuenta creada. Puedes continuar al inicio de sesión; revisa también el correo de verificación si está habilitado.');
       navigate('/login?redirectTo=' + encodeURIComponent(redirectTo), { replace: true });
     } catch (requestError) {
       setError(getApiError(requestError, 'No se pudo crear la cuenta.'));
@@ -88,6 +89,7 @@ const RegisterPage: React.FC = () => {
           </div>
         )}
 
+        <AccountNotice />
         <form onSubmit={handleSubmit} className="space-y-5">
           <div className="space-y-1">
             <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-[#d8d2c8]">
@@ -135,8 +137,10 @@ const RegisterPage: React.FC = () => {
               <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
               <input
                 id="password"
+                name="password"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="new-password"
+                aria-describedby="unique-password-guidance"
                 required
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
@@ -153,6 +157,8 @@ const RegisterPage: React.FC = () => {
               </button>
             </div>
           </div>
+
+          <p id="unique-password-guidance" className="text-sm text-gray-600 dark:text-[#9ca3af]">Crea una contraseña exclusiva para Urbaniq. No uses la de Google ni la de otros servicios.</p>
 
           <div className="space-y-1">
             <label htmlFor="confirmPassword" className="block text-sm font-medium text-gray-700 dark:text-[#d8d2c8]">

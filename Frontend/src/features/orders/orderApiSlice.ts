@@ -6,7 +6,7 @@ export interface ValidateCouponRequest {
   code: string;
   cartTotal: number;
   productIds: string[];
-  categoryIds: string[];
+  categoryIds: number[];
   userId?: string;
 }
 
@@ -56,7 +56,7 @@ export interface Order {
 export interface CreateOrderRequest {
   addressId: string;
   transactionId: string;
-  paymentMethod: 'card' | 'mercadopago' | 'cod' | 'yape' | 'plin' | 'bcp' | 'interbank' | 'bbva' | 'scotiabank' | 'pagoefectivo';
+  paymentMethod: 'card' | 'mercadopago' | 'mercadopago-card' | 'cod' | 'yape' | 'plin' | 'bcp' | 'interbank' | 'bbva' | 'scotiabank' | 'pagoefectivo';
   invoiceType?: 'Boleta' | 'Factura';
   ruc?: string;
   razonSocial?: string;
@@ -158,7 +158,7 @@ export const orderApiSlice = apiSlice.injectEndpoints({
 
     validateCoupon: builder.mutation<CouponValidationResponse, ValidateCouponRequest>({
       query: (body) => ({
-        url: '/Coupons/validate',
+        url: '/Coupon/validate-coupon',
         method: 'POST',
         body,
       }),

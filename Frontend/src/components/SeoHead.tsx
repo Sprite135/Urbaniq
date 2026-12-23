@@ -54,6 +54,7 @@ const SeoHead: React.FC = () => {
   };
 
   const seo = getSeoInfo();
+  const pageUrl = new URL(location.pathname, window.location.origin).href;
 
   // React 19 hoists these elements into <head>, so a separate head manager is
   // unnecessary and route metadata keeps working with lazy-loaded pages.
@@ -64,7 +65,8 @@ const SeoHead: React.FC = () => {
       <meta name="keywords" content={seo.keywords} />
       <meta property="og:title" content={seo.title} />
       <meta property="og:description" content={seo.description} />
-      <meta property="og:url" content={`https://urbaniq.com${location.pathname}`} />
+      <meta property="og:url" content={pageUrl} />
+      <link rel="canonical" href={pageUrl} />
     </>
   );
 };

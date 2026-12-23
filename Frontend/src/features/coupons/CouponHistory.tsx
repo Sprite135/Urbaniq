@@ -3,7 +3,7 @@ import { useGetUserCouponHistoryQuery } from './couponApiSlice';
 import { Tag, Calendar, DollarSign } from 'lucide-react';
 
 const CouponHistory: React.FC = () => {
-  const { data: couponHistory, isLoading } = useGetUserCouponHistoryQuery();
+  const { data: couponHistory, isLoading, isError, refetch } = useGetUserCouponHistoryQuery();
 
   if (isLoading) {
     return (
@@ -12,6 +12,8 @@ const CouponHistory: React.FC = () => {
       </div>
     );
   }
+
+  if (isError) return <div role="alert" className="p-4 text-sm">No pudimos cargar tu historial. <button type="button" className="underline" onClick={() => { void refetch(); }}>Volver a intentar</button></div>;
 
   if (!couponHistory || couponHistory.length === 0) {
     return (

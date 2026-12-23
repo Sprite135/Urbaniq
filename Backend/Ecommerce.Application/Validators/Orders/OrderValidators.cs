@@ -8,7 +8,7 @@ namespace Ecommerce.Application.Validators.Orders
     {
         private static readonly string[] AllowedPaymentMethods = 
         {
-            "card", "mercadopago", "cod", "yape", "plin"
+            "card", "mercadopago", "mercadopago-card", "cod", "yape", "plin"
         };
 
         public CreateOrderRequestValidator()

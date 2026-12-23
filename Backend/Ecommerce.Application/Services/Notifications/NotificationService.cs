@@ -2,6 +2,8 @@ using Ecommerce.Application.DTOs.Orders;
 using Ecommerce.Application.Interfaces.Email;
 using Ecommerce.Application.Interfaces.Notifications;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using Ecommerce.Application.Common.Settings;
 
 namespace Ecommerce.Application.Services.Notifications
 {
@@ -9,11 +11,13 @@ namespace Ecommerce.Application.Services.Notifications
     {
         private readonly IEmailSender _emailSender;
         private readonly ILogger<NotificationService> _logger;
+        private readonly string _frontendUrl;
 
-        public NotificationService(IEmailSender emailSender, ILogger<NotificationService> logger)
+        public NotificationService(IEmailSender emailSender, ILogger<NotificationService> logger, IOptions<EmailSettings> settings)
         {
             _emailSender = emailSender;
             _logger = logger;
+            _frontendUrl = settings.Value.FrontendUrl.TrimEnd('/');
         }
 
         public async Task SendOrderConfirmationEmailAsync(string userEmail, string userName, OrderDetailsResponseDto order)
@@ -73,7 +77,7 @@ namespace Ecommerce.Application.Services.Notifications
             <p>{order.Address?.District ?? "N/A"}, {order.Address?.Province ?? "N/A"}, {order.Address?.Department ?? "N/A"}</p>
 
             <p style='text-align: center;'>
-                <a href='https://urbaniq.com/orders/{order.OrderId}' class='btn'>Ver tu pedido</a>
+                <a href='{_frontendUrl}/orders/{order.OrderId}' class='btn' style='display:inline-block;background:#111827;color:#ffffff !important;padding:14px 28px;text-decoration:none;font-weight:bold;border-radius:6px;'>Ver tu pedido</a>
             </p>
         </div>
         <div class='footer'>
@@ -117,7 +121,7 @@ namespace Ecommerce.Application.Services.Notifications
             <p class='status'>Estado: {newStatus}</p>
         </div>
         <p style='text-align: center;'>
-            <a href='https://urbaniq.com/orders' class='btn'>Ver detalles del pedido</a>
+            <a href='{_frontendUrl}/orders' class='btn' style='display:inline-block;background:#111827;color:#ffffff !important;padding:14px 28px;text-decoration:none;font-weight:bold;border-radius:6px;'>Ver detalles del pedido</a>
         </p>
         <div class='footer'>
             <p>© 2024 Urbaniq. Todos los derechos reservados.</p>

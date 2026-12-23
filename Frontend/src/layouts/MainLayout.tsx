@@ -1,9 +1,10 @@
 import { endBrowserSession } from '@/app/apiSlice';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { ChevronDown, Heart, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
+import { ChevronDown, Heart, Menu, MessageCircle, Search, ShieldCheck, ShoppingBag, Truck, User, X } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { selectCartCount } from '../features/cart/cartSlice';
+import { useGetCartQuery } from '@/features/cart/cartApiSlice';
 import { selectCurrentUser, selectIsAuthenticated, logout } from '../features/auth/authSlice';
 import VerifyEmailPromptModal from '../features/auth/VerifyEmailPromptModal';
 import Footer from './Footer';
@@ -35,8 +36,10 @@ const buildCloudinarySuggestionImage = (imageUrl: string) => {
 };
 
 export default function MainLayout() {
-  const cartCount = useSelector(selectCartCount);
+  const guestCartCount = useSelector(selectCartCount);
   const isAuthenticated = useSelector(selectIsAuthenticated);
+  const { data: accountCart } = useGetCartQuery(undefined, { skip: !isAuthenticated });
+  const cartCount = isAuthenticated ? accountCart?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0 : guestCartCount;
   
   // Automatically track and update user profile on focus/reconnect
   useGetMeQuery(undefined, { skip: !isAuthenticated });
@@ -161,10 +164,10 @@ export default function MainLayout() {
     };
   }, [catMenuTimeout]);
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     setIsMobileMenuOpen(false);
-    await endBrowserSession();
     dispatch(logout());
+    void endBrowserSession();
   };
 
   const handleCatMenuEnter = () => {
@@ -185,13 +188,22 @@ export default function MainLayout() {
   return (
     <div className="grain-overlay min-h-dvh bg-white dark:bg-[#0e0f12] text-[#111827] dark:text-[#ece7dd]">
       <header className="sticky top-0 z-30 border-b border-[#e5e7eb] dark:border-[#26282e] bg-white/95 dark:bg-[#0e0f12]/95 backdrop-blur-xl">
-        <div className="container mx-auto flex h-20 lg:h-24 items-center justify-between gap-2 px-4 sm:gap-4 lg:gap-5 lg:px-8">
+        <div className="border-b border-[#e8dfca] bg-[#111827] text-[#f8f3e8] dark:border-[#2d313b] dark:bg-[#080a0e]">
+          <div className="container mx-auto flex h-8 items-center justify-center gap-3 overflow-hidden px-4 text-[9px] font-bold uppercase tracking-[0.16em] sm:justify-between sm:text-[10px]">
+            <span className="flex shrink-0 items-center gap-1.5 text-[#e7c36d]"><ShieldCheck className="h-3.5 w-3.5" /> Compra informada</span>
+            <span className="hidden items-center gap-1.5 text-[#ded8cb] sm:flex"><Truck className="h-3.5 w-3.5 text-[#d7b46a]" /> Cobertura en Lima y Callao</span>
+            <a href="https://wa.me/51939810000?text=Hola%20Urbaniq%2C%20necesito%20ayuda%20con%20mi%20compra." target="_blank" rel="noreferrer" className="flex shrink-0 items-center gap-1.5 text-[#f8f3e8] transition-colors hover:text-[#e7c36d]">
+              <MessageCircle className="h-3.5 w-3.5 text-[#d7b46a]" /> Atención por WhatsApp
+            </a>
+          </div>
+        </div>
+        <div className="container mx-auto flex h-20 lg:h-24 items-center justify-between gap-1 px-2 sm:gap-4 sm:px-4 lg:gap-5 lg:px-8">
           <div className="flex items-center gap-3 lg:hidden">
             <button
               type="button"
               onClick={() => setIsMobileMenuOpen(true)}
               className="grid h-10 w-10 place-items-center border border-[#d1d5db] dark:border-[#33363d] bg-white dark:bg-[#16181d] text-[#111827] dark:text-[#ece7dd] transition-colors hover:border-[#9d731e]"
-              aria-label="Open menu"
+              aria-label="Abrir menú"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -352,7 +364,7 @@ export default function MainLayout() {
             <button
               onClick={() => setIsSearchOpen(!isSearchOpen)}
               className="grid lg:hidden h-10 w-10 place-items-center border border-[#d1d5db] dark:border-[#33363d] bg-white dark:bg-[#16181d] text-[#111827] dark:text-[#ece7dd] transition-colors hover:border-[#9d731e]"
-              aria-label="Search catalog"
+              aria-label="Buscar en el catálogo"
             >
               {isSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
             </button>
@@ -494,7 +506,7 @@ export default function MainLayout() {
                 className="relative -mr-2 inline-flex items-center justify-center rounded-full p-2 text-[#6b7280] dark:text-[#9ca3af] transition-colors hover:bg-[#f3f4f6] hover:text-[#111827]"
                 onClick={() => setIsMobileMenuOpen(false)}
               >
-                <span className="sr-only">Close menu</span>
+                <span className="sr-only">Cerrar menú</span>
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>

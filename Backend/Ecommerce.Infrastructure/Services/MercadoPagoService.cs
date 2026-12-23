@@ -34,7 +34,10 @@ public sealed class MercadoPagoService : IMercadoPagoService
     public bool IsWebhookConfigured { get; }
     public bool IsSandboxMode { get; }
     public bool IsYapeSandboxConfigured { get; }
-    public string PublicKey => IsYapeSandboxConfigured ? _settings.PublicKey : string.Empty;
+    public string PublicKey => (IsSandboxMode || IsWebhookConfigured) &&
+        (_settings.PublicKey.StartsWith("APP_USR-", StringComparison.Ordinal) ||
+         _settings.PublicKey.StartsWith("TEST-", StringComparison.Ordinal))
+        ? _settings.PublicKey : string.Empty;
 
     public async Task<MercadoPagoCheckoutResponseDto> CreateCheckoutAsync(decimal amount, Guid orderId, Uri applicationBaseUri)
     {
@@ -58,7 +61,10 @@ public sealed class MercadoPagoService : IMercadoPagoService
             throw new InvalidOperationException($"Mercado Pago no pudo crear el checkout ({(int)response.StatusCode}).");
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
-        var checkoutProperty = IsSandboxMode && root.TryGetProperty("sandbox_init_point", out var sandboxCheckout)
+        // APP_USR credentials also belong to test users. Those users must use
+        // init_point; the legacy sandbox host fails to open their preferences.
+        var checkoutProperty = IsSandboxMode && _settings.AccessToken.StartsWith("TEST-", StringComparison.Ordinal)
+            && root.TryGetProperty("sandbox_init_point", out var sandboxCheckout)
             ? sandboxCheckout
             : root.GetProperty("init_point");
         return new MercadoPagoCheckoutResponseDto
@@ -71,10 +77,110 @@ public sealed class MercadoPagoService : IMercadoPagoService
     public async Task<MercadoPagoPaymentDto> GetPaymentAsync(string paymentId)
     {
         EnsureConfigured();
+        if (paymentId.StartsWith("ORD", StringComparison.Ordinal))
+        {
+            using var orderRequest = CreateRequest(HttpMethod.Get, $"v1/orders/{Uri.EscapeDataString(paymentId)}");
+            using var orderResponse = await _httpClient.SendAsync(orderRequest);
+            if (!orderResponse.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Mercado Pago no pudo verificar la orden ({(int)orderResponse.StatusCode}).");
+            return await ReadCardOrderAsync(orderResponse);
+        }
+
         using var request = CreateRequest(HttpMethod.Get, $"v1/payments/{Uri.EscapeDataString(paymentId)}");
         using var response = await _httpClient.SendAsync(request);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"Mercado Pago no pudo verificar el pago ({(int)response.StatusCode}).");
+        return await ReadPaymentAsync(response);
+    }
+
+    public async Task<string> CreateSandboxCardTokenAsync()
+    {
+        if (!IsSandboxMode)
+            throw new InvalidOperationException("La tarjeta de prueba no está disponible.");
+
+        var payload = new
+        {
+            card_number = "5031755734530604",
+            expiration_month = 11,
+            expiration_year = 2030,
+            security_code = "123",
+            cardholder = new { name = "APRO", identification = new { type = "DNI", number = "12345678" } }
+        };
+        using var request = CreateRequest(HttpMethod.Post, "v1/card_tokens", payload);
+        using var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException("Mercado Pago no pudo preparar la tarjeta ficticia.");
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        if (!result.TryGetProperty("id", out var token) || token.GetString() is not { Length: > 0 } tokenId)
+            throw new InvalidOperationException("Mercado Pago no devolvió el token de prueba.");
+        return tokenId;
+    }
+
+    public async Task<MercadoPagoPaymentDto> CreateCardPaymentAsync(
+        MercadoPagoCardRequestDto card, decimal amount, Guid orderId)
+    {
+        EnsureConfigured();
+        var amountText = amount.ToString("0.00", CultureInfo.InvariantCulture);
+        var payload = new
+        {
+            type = "online",
+            processing_mode = "automatic",
+            total_amount = amountText,
+            external_reference = orderId.ToString(),
+            payer = new
+            {
+                email = card.Email,
+                identification = card.IdentificationType is not null && card.IdentificationNumber is not null
+                    ? new { type = card.IdentificationType, number = card.IdentificationNumber } : null
+            },
+            transactions = new
+            {
+                payments = new[]
+                {
+                    new
+                    {
+                        amount = amountText,
+                        payment_method = new { id = card.PaymentMethodId, type = card.PaymentType, token = card.Token, installments = card.Installments }
+                    }
+                }
+            }
+        };
+        // Reusing the order's UUID keeps retries and concurrent submissions from creating a second charge.
+        using var request = CreateRequest(HttpMethod.Post, "v1/orders", payload, orderId.ToString());
+        using var response = await _httpClient.SendAsync(request);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException("Mercado Pago no pudo procesar el pago con tarjeta.");
+        return await ReadCardOrderAsync(response);
+    }
+
+    private static async Task<MercadoPagoPaymentDto> ReadCardOrderAsync(HttpResponseMessage response)
+    {
+        var order = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var amount = ReadDecimal(order.GetProperty("total_amount"));
+        var status = order.GetProperty("status").GetString() ?? string.Empty;
+        var statusDetail = order.GetProperty("status_detail").GetString();
+        if (status == "processed" && statusDetail == "accredited" &&
+            order.TryGetProperty("total_paid_amount", out var paid) && ReadDecimal(paid) == amount)
+            status = "approved";
+        else if (status is "created" or "processing" or "action_required")
+            status = "pending";
+
+        var currency = order.TryGetProperty("currency_id", out var currencyId) ? currencyId.GetString()
+            : order.TryGetProperty("currency", out var name) ? name.GetString()
+            : order.TryGetProperty("country_code", out var country) && country.GetString() == "PER" ? "PEN"
+            : null;
+        return new MercadoPagoPaymentDto
+        {
+            PaymentId = order.GetProperty("id").ToString(),
+            Status = status,
+            ExternalReference = order.GetProperty("external_reference").GetString() ?? string.Empty,
+            TransactionAmount = amount,
+            CurrencyId = currency ?? string.Empty
+        };
+    }
+
+    private static async Task<MercadoPagoPaymentDto> ReadPaymentAsync(HttpResponseMessage response)
+    {
         var payment = await response.Content.ReadFromJsonAsync<JsonElement>();
         return new MercadoPagoPaymentDto
         {

@@ -16,8 +16,30 @@ interface CartState {
   isOpen: boolean;
 }
 
+export const loadCartItems = (): LocalCartItem[] => {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem('cart') || '[]');
+    if (!Array.isArray(saved)) return [];
+    return saved.filter((item): item is LocalCartItem =>
+      typeof item === 'object' && item !== null &&
+      ['id', 'slug', 'productName', 'cartItemKey', 'productVariantId', 'selectedSize', 'selectedColor'].every(key => typeof item[key] === 'string') &&
+      Number.isFinite(item.price) && item.price >= 0 &&
+      Number.isFinite(item.discount) && item.discount >= 0 && item.discount <= item.price &&
+      Number.isSafeInteger(item.cartQuantity) && item.cartQuantity > 0);
+  } catch {
+    return [];
+  }
+};
+
+const persistCartItems = (items: LocalCartItem[]) => {
+  try {
+    if (items.length) localStorage.setItem('cart', JSON.stringify(items));
+    else localStorage.removeItem('cart');
+  } catch { /* The current cart remains usable when browser storage is unavailable. */ }
+};
+
 const initialState: CartState = {
-  items: JSON.parse(localStorage.getItem('cart') || '[]'),
+  items: loadCartItems(),
   isOpen: false,
 };
 
@@ -27,6 +49,7 @@ const cartSlice = createSlice({
   reducers: {
     addToCart: (state, action: PayloadAction<{ product: Product; productVariantId: string; selectedSize: string; selectedColor: string; deliveryCode?: string; quantity?: number }>) => {
       const { product, productVariantId, selectedSize, selectedColor, deliveryCode, quantity = 1 } = action.payload;
+      if (!Number.isSafeInteger(quantity) || quantity <= 0) return;
       const cartItemKey = `${product.id}:${productVariantId}`;
       const existingItem = state.items.find((item) => item.cartItemKey === cartItemKey);
       if (existingItem) {
@@ -42,13 +65,14 @@ const cartSlice = createSlice({
           deliveryCode,
         });
       }
-      localStorage.setItem('cart', JSON.stringify(state.items));
+      persistCartItems(state.items);
     },
     removeFromCart: (state, action: PayloadAction<string>) => {
       state.items = state.items.filter((item) => item.cartItemKey !== action.payload);
-      localStorage.setItem('cart', JSON.stringify(state.items));
+      persistCartItems(state.items);
     },
     updateQuantity: (state, action: PayloadAction<{ cartItemKey: string; quantity: number }>) => {
+      if (!Number.isSafeInteger(action.payload.quantity)) return;
       const item = state.items.find((entry) => entry.cartItemKey === action.payload.cartItemKey);
       if (item) {
         item.cartQuantity = action.payload.quantity;
@@ -56,11 +80,11 @@ const cartSlice = createSlice({
           state.items = state.items.filter((entry) => entry.cartItemKey !== action.payload.cartItemKey);
         }
       }
-      localStorage.setItem('cart', JSON.stringify(state.items));
+      persistCartItems(state.items);
     },
     clearCart: (state) => {
       state.items = [];
-      localStorage.removeItem('cart');
+      persistCartItems(state.items);
     },
     toggleCart: (state) => {
       state.isOpen = !state.isOpen;

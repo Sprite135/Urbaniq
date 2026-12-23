@@ -325,12 +325,12 @@ if (!app.Environment.IsDevelopment())
         if (app.Environment.IsProduction())
         {
             var csp = "default-src 'self'; " +
-                      "script-src 'self' https://js.stripe.com https://checkout.stripe.com https://sdk.mercadopago.com; " +
+                      "script-src 'self' https://js.stripe.com https://checkout.stripe.com https://sdk.mercadopago.com https://http2.mlstatic.com/frontend-assets/op-cho-bricks/; " +
                       "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; " +
                       "img-src 'self' data: https: blob: https://res.cloudinary.com; " +
                       "font-src 'self' data:; " +
-                      "connect-src 'self' https://api.stripe.com https://checkout.stripe.com https://api.mercadopago.com; " +
-                      "frame-src 'self' https://js.stripe.com https://hooks.stripe.com; " +
+                      "connect-src 'self' https://api.stripe.com https://checkout.stripe.com https://api.mercadopago.com https://api-static.mercadopago.com https://sdk.mercadopago.com https://secure-fields.mercadopago.com https://api.mercadolibre.com https://http2.mlstatic.com/frontend-assets/op-cho-bricks/; " +
+                      "frame-src 'self' https://js.stripe.com https://hooks.stripe.com https://sdk.mercadopago.com https://secure-fields.mercadopago.com; " +
                       "base-uri 'self'; " +
                       "form-action 'self';";
             context.Response.Headers["Content-Security-Policy"] = csp;
@@ -359,7 +359,10 @@ app.MapHealthChecks("/health");
 // Use absolute path that works with both dotnet run and IIS Express
 var solutionRoot = Path.GetFullPath(Path.Combine(app.Environment.ContentRootPath, "..", ".."));
 var frontendDistPath = Path.Combine(solutionRoot, "Frontend", "dist");
-var hasFrontendDist = Directory.Exists(frontendDistPath);
+// The source checkout can remain mounted on an App Service after a deployment.
+// Production must serve the versioned assets bundled under wwwroot, otherwise a
+// stale Frontend/dist folder can override the package that was just published.
+var hasFrontendDist = app.Environment.IsDevelopment() && Directory.Exists(frontendDistPath);
 
 Console.WriteLine($"ContentRootPath: {app.Environment.ContentRootPath}");
 Console.WriteLine($"SolutionRoot: {solutionRoot}");
@@ -499,8 +502,8 @@ if (builder.Configuration.GetValue<bool>("Database:ApplyMigrations"))
 // Creating the initial administrator is an installation task. Avoid querying the
 // database before Kestrel starts in production, because a transient SQL outage
 // would otherwise prevent the App Service container from opening its port.
-var seedAdmin = !app.Environment.IsProduction()
-    || builder.Configuration.GetValue<bool>("Database:SeedAdmin");
+var seedAdmin = builder.Configuration.GetValue<bool?>("Database:SeedAdmin")
+    ?? !app.Environment.IsProduction();
 
 if (seedAdmin)
 {
@@ -515,8 +518,8 @@ else
 // Demo catalog seeding generates sample products, stock, and promotional discounts.
 // Never run it in production unless an operator explicitly opts in; the admin catalog
 // is the source of truth for a real shop's inventory and prices.
-var seedDemoCatalog = !app.Environment.IsProduction()
-    || builder.Configuration.GetValue<bool>("Database:SeedDemoCatalog");
+var seedDemoCatalog = builder.Configuration.GetValue<bool?>("Database:SeedDemoCatalog")
+    ?? !app.Environment.IsProduction();
 
 if (seedDemoCatalog)
 {

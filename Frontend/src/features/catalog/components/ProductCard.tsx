@@ -29,7 +29,8 @@ const formatPrice = (value: number) =>
   new Intl.NumberFormat('es-PE', {
     style: 'currency',
     currency: 'PEN',
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(value);
 
 const buildCloudinaryCardImage = (imageUrl: string, width: number) => {

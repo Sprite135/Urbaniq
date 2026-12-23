@@ -64,18 +64,16 @@ export const persistAuthState = (state: AuthState) => {
     return;
   }
 
-  if (!state.token || !state.user) {
-    window.localStorage.removeItem(AUTH_STORAGE_KEY);
-    return;
-  }
-
-  window.localStorage.setItem(
-    AUTH_STORAGE_KEY,
-    JSON.stringify({
-      user: state.user,
-      token: state.token,
-    })
-  );
+  try {
+    if (!state.token || !state.user) {
+      window.localStorage.removeItem(AUTH_STORAGE_KEY);
+      return;
+    }
+    window.localStorage.setItem(
+      AUTH_STORAGE_KEY,
+      JSON.stringify({ user: state.user, token: state.token })
+    );
+  } catch { /* Keep login and logout working for this tab without persistent storage. */ }
 };
 
 const initialState: AuthState = loadAuthState();

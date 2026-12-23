@@ -8,11 +8,12 @@ const UserRoute = () => {
   const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to={`/login?redirectTo=${encodeURIComponent(location.pathname)}`} replace />;
+    return <Navigate to={`/login?redirectTo=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   }
 
   if (user?.role === 'Admin') {
-    return <Navigate to="/admin" replace />;
+    const orderPath = /^\/orders(?:\/[a-f0-9-]+)?$/i.test(location.pathname);
+    return <Navigate to={orderPath ? `/admin${location.pathname}${location.search}` : '/admin'} replace />;
   }
 
   return <Outlet />;

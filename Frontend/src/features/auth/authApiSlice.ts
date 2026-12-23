@@ -64,6 +64,9 @@ import { setCredentials } from './authSlice';export const authApiSlice = apiSlic
         body: { ...data },
       }),
     }),
+    changePassword: builder.mutation<{ message: string }, { currentPassword: string; newPassword: string }>({
+      query: body => ({ url: '/Auth/change-password', method: 'POST', body }),
+    }),
     updateProfile: builder.mutation({
       query: (data: { name: string; age?: number; email: string }) => ({
         url: '/Auth/profile',
@@ -74,14 +77,13 @@ import { setCredentials } from './authSlice';export const authApiSlice = apiSlic
     getMe: builder.query({
       query: () => '/Auth/me',
       providesTags: ['User'],
-      async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(_arg, { dispatch, getState, queryFulfilled }) {
+        const original = (getState() as unknown as { auth: { user: { userId: string } | null } }).auth.user?.userId;
         try {
           const { data } = await queryFulfilled;
-          const authRaw = localStorage.getItem('ecommerce.auth');
-          const token = authRaw ? JSON.parse(authRaw).token : null;
-          const refreshToken = authRaw ? JSON.parse(authRaw).refreshToken : null;
-          if (token && data?.data) {
-            dispatch(setCredentials({ user: data.data, accessToken: token, refreshToken: refreshToken || '' }));
+          const current = (getState() as unknown as { auth: { token: string | null; user: { userId: string } | null } }).auth;
+          if (current.token && original === current.user?.userId && data?.data?.userId === original) {
+            dispatch(setCredentials({ user: data.data, accessToken: current.token, refreshToken: '' }));
           }
         } catch {
           // Ignore
@@ -101,6 +103,7 @@ export const {
   useForgotPasswordMutation,
   useVerifyOtpMutation,
   useResetPasswordMutation,
+  useChangePasswordMutation,
   useUpdateProfileMutation,
   useGetMeQuery,
 } = authApiSlice;

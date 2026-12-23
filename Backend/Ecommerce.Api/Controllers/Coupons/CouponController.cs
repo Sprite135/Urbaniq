@@ -18,6 +18,15 @@ namespace Ecommerce.Api.Controllers.Coupons
         [AllowAnonymous]
         public async Task<IActionResult> ValidateCoupon([FromBody] ValidateCouponDto dto)
         {
+            // Usage limits must refer to the authenticated account, never a client-supplied ID.
+            dto.UserId = Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId) ? userId : null;
+            dto.CategoryIds = new List<int>();
+            if (dto.ProductIds?.Count > 0)
+            {
+                var db = HttpContext.RequestServices.GetRequiredService<Ecommerce.Infrastructure.Data.AppDbContext>();
+                dto.CategoryIds = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+                    db.Products.Where(p => dto.ProductIds.Contains(p.Id)).Select(p => p.CategoryId).Distinct());
+            }
             var result = await _couponService.ValidateCouponAsync(dto);
             return Ok(result);
         }
@@ -103,6 +112,14 @@ namespace Ecommerce.Api.Controllers.Coupons
             return Ok(coupons);
         }
 
+        [HttpPost("claim-automatic")]
+        [Authorize]
+        public async Task<IActionResult> ClaimAutomatic([FromServices] IAutoCouponService automatic)
+        {
+            if (!Guid.TryParse(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value, out var userId)) return Unauthorized();
+            return Ok(await automatic.ClaimEligibleCouponsAsync(userId));
+        }
+
         [HttpGet("history")]
         [Authorize]
         public async Task<IActionResult> GetUserCouponHistory()
@@ -114,7 +131,13 @@ namespace Ecommerce.Api.Controllers.Coupons
             }
 
             var history = await _couponService.GetUserCouponHistoryAsync(userId);
-            return Ok(history);
+            return Ok(history.Select(usage => new
+            {
+                couponCode = usage.Coupon?.Code ?? "Cupón no disponible",
+                usage.DiscountAmount,
+                usage.UsedAt,
+                usage.OrderId
+            }));
         }
     }
 }

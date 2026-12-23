@@ -63,6 +63,7 @@ const ProductFormPage = () => {
     categoryId: '',
     subCategoryId: '',
     description: '',
+    specifications: '',
     deliverableZones: '',
     material: 'Cotton',
   });
@@ -98,6 +99,7 @@ const ProductFormPage = () => {
         categoryId: productData.categoryId.toString(),
         subCategoryId: productData.subCategoryId?.toString() || '',
         description: productData.description,
+        specifications: Object.entries(productData.specifications || {}).map(([key, value]) => `${key}: ${value}`).join('\n'),
         deliverableZones: productData.deliverableZones.join(', '),
         material: productData.material || 'Cotton',
       });
@@ -286,7 +288,17 @@ const ProductFormPage = () => {
       return;
     }
 
+    const specifications: Record<string, string> = {};
+    for (const line of formData.specifications.split('\n').filter(line => line.trim())) {
+      const colon = line.indexOf(':');
+      const key = line.slice(0, colon).trim(); const value = line.slice(colon + 1).trim();
+      if (colon < 1 || !value || Object.keys(specifications).some(existing => existing.toLowerCase() === key.toLowerCase())) {
+        toast.error('Usa una especificación por línea con formato Nombre: valor, sin nombres repetidos.'); return;
+      }
+      specifications[key] = value;
+    }
     const data = new FormData();
+    data.append('specificationsJson', JSON.stringify(specifications));
     const validVariants = variants
       .map((variant) => ({
         size: variant.size.trim(),
@@ -680,6 +692,12 @@ const ProductFormPage = () => {
         </div>
 
         <aside className="space-y-6">
+          <section className="border border-[#e1d5c2] bg-white p-5">
+            <label className="block text-sm font-bold" htmlFor="specifications">Especificaciones técnicas</label>
+            <p className="my-2 text-xs text-gray-600">Una por línea. Ejemplo: Memoria: 16 GB</p>
+            <textarea id="specifications" name="specifications" value={formData.specifications} onChange={handleChange}
+              rows={7} className="w-full rounded border p-3 text-sm" placeholder={'Procesador: Intel Core i5\nMemoria: 16 GB'} />
+          </section>
           <section className="border border-[#e1d5c2] bg-white p-5">
             <h3 className="border-b border-[#eee6da] pb-4 text-[12px] font-black uppercase tracking-[0.24em] text-[#111827]">
               Imágenes del producto

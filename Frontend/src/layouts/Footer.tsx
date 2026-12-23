@@ -18,8 +18,8 @@ export default function Footer() {
               <BrandLogo />
             </Link>
             <p className="mt-5 max-w-xs text-[13px] leading-6 text-[#6b7280]">
-              Tecnología de alta calidad para tu hogar y oficina. Envíos a todo
-              Lima con la garantía Urbaniq.
+              Tecnología para estudiar, trabajar y disfrutar. Consulta la
+              cobertura de entrega y las condiciones de cada producto.
             </p>
             <div className="mt-6 flex items-center gap-3">
               {[
@@ -88,7 +88,7 @@ export default function Footer() {
 
         <div className="mt-12 flex flex-col gap-6 border-t border-[#e5e7eb] pt-8 md:flex-row md:items-center md:justify-between">
           <p className="text-[12px] text-[#9ca3af]">
-            © {new Date().getFullYear()} Urbaniq Tecnología Académica S.A.C. — demostración universitaria.
+            © {new Date().getFullYear()} Urbaniq — proyecto académico de comercio electrónico.
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {paymentMethods.map((method) => (

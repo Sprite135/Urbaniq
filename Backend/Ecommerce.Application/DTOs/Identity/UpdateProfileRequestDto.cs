@@ -13,6 +13,7 @@ namespace Ecommerce.Application.DTOs.Identity
 
         [Required]
         [EmailAddress]
+        [MaxLength(100, ErrorMessage = "El correo no puede superar 100 caracteres.")]
         public string Email { get; set; } = null!;
     }
 }

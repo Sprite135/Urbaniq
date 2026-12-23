@@ -42,14 +42,14 @@ const AdminLayout = () => {
     navigation.find((item) => location.pathname === item.href || (item.href !== '/admin' && location.pathname.startsWith(item.href))) ||
     navigation[0];
 
-  const handleLogout = async () => {
-    await endBrowserSession();
+  const handleLogout = () => {
     dispatch(logout());
     navigate('/admin-login');
+    void endBrowserSession();
   };
 
   return (
-    <div className="min-h-dvh bg-[#f5f1e9] text-[#111827]">
+    <div className="admin-console min-h-dvh bg-[#f5f1e9] text-[#111827] [color-scheme:light]">
       {sidebarOpen && (
         <button
           type="button"

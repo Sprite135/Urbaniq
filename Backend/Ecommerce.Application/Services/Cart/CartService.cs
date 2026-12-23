@@ -178,6 +178,9 @@ namespace Ecommerce.Application.Services.Cart
 
         public async Task<bool> IncreaseQuantityAsync(Guid? userId, string? sessionId, Guid cartItemId, int delta = 1)
         {
+            // Reject invalid increments before arithmetic; a large int can wrap
+            // the stock check and persist a negative quantity.
+            if (delta < 1 || delta > MaxQuantity) return false;
             var cart = await GetOrCreateCartAsync(userId, sessionId);
             var item = cart.CartItems.FirstOrDefault(ci => ci.Id == cartItemId);
             if (item == null || item.Quantity >= MaxQuantity) return false;
@@ -198,6 +201,7 @@ namespace Ecommerce.Application.Services.Cart
 
         public async Task<bool> DecreaseQuantityAsync(Guid? userId, string? sessionId, Guid cartItemId, int delta = 1)
         {
+            if (delta < 1) return false;
             var cart = await GetOrCreateCartAsync(userId, sessionId);
             var item = cart.CartItems.FirstOrDefault(ci => ci.Id == cartItemId);
             if (item == null) return false;

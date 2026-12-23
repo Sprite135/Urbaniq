@@ -21,7 +21,8 @@ function CardForm({ orderId }: { orderId: string }) {
       if (!intent.data?.clientSecret) throw new Error('La pasarela no devolvió una sesión de pago.');
       const confirmation = await stripe.confirmCardPayment(intent.data.clientSecret, { payment_method: { card } });
       if (confirmation.error || !confirmation.paymentIntent) throw new Error(confirmation.error?.message || 'No se pudo confirmar la tarjeta.');
-      await verify({ orderId, paymentIntentId: confirmation.paymentIntent.id }).unwrap();
+      const verified = await verify({ orderId, paymentIntentId: confirmation.paymentIntent.id }).unwrap();
+      if (!verified.data?.isSuccessful) throw new Error('El pago todavía no está confirmado. Comprueba el estado del pedido antes de volver a pagar.');
       toast.success('Pago confirmado');
     } catch (error) {
       toast.error(getApiErrorMessage(error, error instanceof Error ? error.message : 'No se pudo completar el pago.'));

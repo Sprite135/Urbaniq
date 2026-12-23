@@ -30,6 +30,7 @@ namespace Ecommerce.Api.Mapping
                 .ForMember(dest => dest.Role, opt => opt.MapFrom(src => src.Role.ToString()));
 
             CreateMap<CreateProductRequestDto, Product>()
+                .ForMember(dest => dest.Specifications, opt => opt.Ignore())
                 .ForMember(dest => dest.Id, opt => opt.Ignore())
                 .ForMember(dest => dest.SKU, opt => opt.Ignore())
                 .ForMember(dest => dest.Slug, opt => opt.Ignore())
@@ -52,6 +53,7 @@ namespace Ecommerce.Api.Mapping
             CreateMap<ProductImage, ProductImageResponseDto>();
 
             CreateMap<Product, ProductResponseDto>()
+                .ForMember(dest => dest.Specifications, opt => opt.MapFrom(src => src.Specifications.ToDictionary(x => x.SpecKey, x => x.SpecValue)))
                 .ForMember(dest => dest.Image,
                     opt => opt.MapFrom(src =>
                         src.ProductImages

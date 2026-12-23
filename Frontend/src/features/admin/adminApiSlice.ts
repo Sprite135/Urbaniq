@@ -51,6 +51,7 @@ export interface Coupon {
   createdAt: string;
   applicableCategoryIds: number[];
   applicableProductIds: string[];
+  excludedProductIds?: string[];
   isValid: boolean;
 }
 
@@ -101,6 +102,7 @@ interface CreateCouponRequest {
   endDate?: string;
   applicableCategoryIds?: number[];
   applicableProductIds?: string[];
+  excludedProductIds?: string[];
 }
 
 interface UpdateCouponRequest {
@@ -114,6 +116,7 @@ interface UpdateCouponRequest {
   isActive?: boolean;
   applicableCategoryIds?: number[];
   applicableProductIds?: string[];
+  excludedProductIds?: string[];
 }
 
 export const adminApiSlice = apiSlice.injectEndpoints({
@@ -191,14 +194,14 @@ export const adminApiSlice = apiSlice.injectEndpoints({
     // Coupon Management
     getAllCoupons: builder.query<PaginatedResponse<Coupon>, { pageNumber: number; pageSize: number; isActive?: boolean }>({
       query: (params) => ({
-        url: '/Coupons',
+        url: '/Coupon',
         params,
       }),
       providesTags: ['Coupon'],
     }),
     createCoupon: builder.mutation<Coupon, CreateCouponRequest>({
       query: (body) => ({
-        url: '/Coupons',
+        url: '/Coupon',
         method: 'POST',
         body,
       }),
@@ -206,7 +209,7 @@ export const adminApiSlice = apiSlice.injectEndpoints({
     }),
     updateCoupon: builder.mutation<Coupon, { couponId: number; data: UpdateCouponRequest }>({
       query: ({ couponId, data }) => ({
-        url: `/Coupons/${couponId}`,
+        url: `/Coupon/${couponId}`,
         method: 'PUT',
         body: data,
       }),
@@ -214,7 +217,7 @@ export const adminApiSlice = apiSlice.injectEndpoints({
     }),
     deleteCoupon: builder.mutation<{ message: string }, number>({
       query: (couponId) => ({
-        url: `/Coupons/${couponId}`,
+        url: `/Coupon/${couponId}`,
         method: 'DELETE',
       }),
       invalidatesTags: ['Coupon'],
@@ -222,21 +225,21 @@ export const adminApiSlice = apiSlice.injectEndpoints({
 
     // Coupon Analytics
     getCouponPerformance: builder.query<CouponPerformance, void>({
-      query: () => '/Coupons/analytics/performance',
+      query: () => '/Coupon/analytics/performance',
       providesTags: ['Coupon'],
     }),
     getCouponAnalytics: builder.query<CouponAnalytics, number>({
-      query: (couponId) => `/Coupons/${couponId}/analytics`,
+      query: (couponId) => `/Coupon/${couponId}/analytics`,
       providesTags: ['Coupon'],
     }),
 
     // User-facing coupon endpoints
     getAvailableCoupons: builder.query<Coupon[], { cartTotal: number }>({
-      query: ({ cartTotal }) => `/Coupons/available?cartTotal=${cartTotal}`,
+      query: ({ cartTotal }) => `/Coupon/available?cartTotal=${cartTotal}`,
       providesTags: ['Coupon'],
     }),
     getUserCouponHistory: builder.query<UserCouponHistory[], void>({
-      query: () => '/Coupons/history',
+      query: () => '/Coupon/history',
       providesTags: ['Coupon'],
     }),
   }),

@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import authReducer, {
   logout,
   persistAuthState,
@@ -8,6 +8,7 @@ import authReducer, {
 } from './authSlice';
 
 describe('authSlice', () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     localStorage.clear();
   });
@@ -53,5 +54,13 @@ describe('authSlice', () => {
     persistAuthState(loggedOut);
     expect(localStorage.getItem('ecommerce.auth')).toBeNull();
     expect(selectIsAuthenticated({ auth: loggedOut })).toBe(false);
+  });
+
+  it('allows login and logout when persistent storage is blocked', () => {
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Storage denied'); });
+    vi.spyOn(localStorage, 'removeItem').mockImplementation(() => { throw new Error('Storage denied'); });
+    const state = authReducer(undefined, setCredentials({ user: { userId: 'test', email: 'test@example.invalid', name: 'Test', role: 'User' }, accessToken: 'test-token', refreshToken: '' }));
+    expect(selectIsAuthenticated({ auth: state })).toBe(true);
+    expect(selectIsAuthenticated({ auth: authReducer(state, logout()) })).toBe(false);
   });
 });

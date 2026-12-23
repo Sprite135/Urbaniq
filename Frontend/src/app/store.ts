@@ -20,7 +20,13 @@ export const store = configureStore({
 setupListeners(store.dispatch);
 
 let previousCompare = store.getState().compare;
+let previousUserId = store.getState().auth.user?.userId ?? null;
 store.subscribe(() => {
+  const currentUserId = store.getState().auth.user?.userId ?? null;
+  if (currentUserId !== previousUserId) {
+    previousUserId = currentUserId;
+    store.dispatch(apiSlice.util.resetApiState());
+  }
   const current = store.getState().compare;
   if (current !== previousCompare) {
     previousCompare = current;
