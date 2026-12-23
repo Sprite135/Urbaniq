@@ -6,6 +6,8 @@ import { useRemoveFromCartMutation, useIncreaseQuantityMutation, useDecreaseQuan
 import { toast } from 'react-toastify';
 import { getApiErrorMessage } from '@/app/apiError';
 import ProductImage from '@/features/catalog/components/ProductImage';
+import { useGetShippingConfigQuery } from '../paymentApiSlice';
+import { calculateShippingCost } from '../deliveryHelper';
 
 interface OrderSummaryProps {
   cart: CartResponse;
@@ -22,6 +24,8 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ cart, address, onBack, onCo
   const totalMRP = cart.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const totalDiscount = cart.items.reduce((sum, item) => sum + item.discount * item.quantity, 0);
   const couponDiscount = cart.couponDiscount || 0;
+  const { data: shippingConfig } = useGetShippingConfigQuery();
+  const shippingCost = shippingConfig ? calculateShippingCost(address.deliveryZone, cart.finalAmount, shippingConfig) : null;
 
   const handleDeleteItem = async (cartItemId: string) => {
     const confirmed = window.confirm('¿Eliminar este artículo de tu carrito?');
@@ -147,11 +151,11 @@ const OrderSummary: React.FC<OrderSummaryProps> = ({ cart, address, onBack, onCo
           )}
           <div className="flex justify-between">
             <span className="text-gray-600 dark:text-[#9ca3af]">Costo de envío</span>
-            <span className="font-medium text-green-600 dark:text-green-400">GRATIS</span>
+            <span className="font-medium">{shippingCost === null ? 'Pendiente de confirmar' : `S/ ${shippingCost.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}</span>
           </div>
           <div className="flex justify-between border-t border-gray-100 dark:border-[#26282e] pt-3 text-base font-black text-gray-900 dark:text-[#ece7dd]">
-            <span>Monto total</span>
-            <span>S/ {cart.finalAmount.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+            <span>{shippingCost === null ? 'Productos (sin envío)' : 'Monto total'}</span>
+            <span>S/ {(cart.finalAmount + (shippingCost ?? 0)).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
           </div>
         </div>
       </div>

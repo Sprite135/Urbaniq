@@ -1,12 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
-import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query/react';
-import { setCredentials, logout, type User } from '../features/auth/authSlice';
-
-type AuthRefreshResponse = {
-  accessToken: string;
-  refreshToken: string;
-  user: User;
-};
+import { createSessionQuery } from './sessionQuery';
 
 const baseQuery = fetchBaseQuery({
   credentials: 'include',
@@ -22,30 +15,16 @@ const baseQuery = fetchBaseQuery({
   },
 });
 
-let refreshInFlight: Promise<boolean> | null = null;
-const baseQueryWithReauth: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (args, api, extraOptions) => {
-  const originalToken = (api.getState() as { auth: { token: string | null } }).auth.token;
-  let result = await baseQuery(args, api, extraOptions);
-  const path = typeof args === 'string' ? args : args.url;
-  if (result.error?.status === 401 && originalToken && !path.startsWith('/Auth/')) {
-    if ((api.getState() as { auth: { token: string | null } }).auth.token !== originalToken) return baseQuery(args, api, extraOptions);
-    if (!refreshInFlight) {
-      refreshInFlight = (async () => {
-        const refreshed = await baseQuery({ url: '/Auth/refresh-token', method: 'POST', body: {} }, api, extraOptions);
-        if ((api.getState() as { auth: { token: string | null } }).auth.token !== originalToken) return false;
-        if (refreshed.data) { api.dispatch(setCredentials(refreshed.data as AuthRefreshResponse)); return true; }
-        api.dispatch(logout()); return false;
-      })().finally(() => { refreshInFlight = null; });
-    }
-    if (await refreshInFlight) result = await baseQuery(args, api, extraOptions);
-  }
-  return result;
-};
+const baseQueryWithReauth = createSessionQuery(baseQuery);
 
 export async function endBrowserSession() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try { await fetch((import.meta.env.VITE_API_BASE_URL ?? '/api/v1') + '/Auth/revoke-token', {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: '{}'
+    method: 'POST', credentials: 'include', signal: controller.signal,
+    headers: { 'Content-Type': 'application/json' }, body: '{}'
   }); } catch { /* Local logout remains available without a connection. */ }
+  finally { clearTimeout(timeout); }
 }
 
 export const apiSlice = createApi({

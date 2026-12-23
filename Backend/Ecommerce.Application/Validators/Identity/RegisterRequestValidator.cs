@@ -10,9 +10,10 @@ namespace Ecommerce.Application.Validators.Identity
             RuleFor(x => x.Name)
                 .NotEmpty().WithMessage("Name is required")
                 .MinimumLength(3).WithMessage("Name must be at least 3 characters")
-                .MaximumLength(20).WithMessage("Name cannot exceed 20 characters");
+                .MaximumLength(50).WithMessage("El nombre no puede superar 50 caracteres");
             RuleFor(x => x.Email)
                 .NotEmpty().WithMessage("Email is required")
+                .MaximumLength(100).WithMessage("El correo no puede superar 100 caracteres")
                 .EmailAddress().WithMessage("Invalid email format");
             RuleFor(x => x.Password)
                 .NotEmpty().WithMessage("Password is required")

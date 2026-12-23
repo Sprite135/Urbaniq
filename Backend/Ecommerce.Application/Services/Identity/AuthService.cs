@@ -291,8 +291,24 @@ namespace Ecommerce.Application.Services.Identity
             // Use the new notification service
             var frontendUrl = _emailSettings.FrontendUrl.TrimEnd('/');
             var resetLink = $"{frontendUrl}/forgot-password?email={Uri.EscapeDataString(email)}&code={otpCode}";
-            await _notificationService.SendPasswordResetEmailAsync(email, user.Name, resetLink);
-            _logger.LogInformation("[Auth] Password reset email sent to {Email}", email);
+            try
+            {
+                await _notificationService.SendPasswordResetEmailAsync(email, user.Name, resetLink);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                _logger.LogWarning(exception, "[Auth] Password reset email could not be sent");
+                user.PasswordResetTokenHash = null;
+                user.PasswordResetTokenExpiresUtc = null;
+                try
+                {
+                    await _unitOfWork.SaveChangesAsync();
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    // A concurrent account update took precedence.
+                }
+            }
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -311,6 +327,24 @@ namespace Ecommerce.Application.Services.Identity
         // ─────────────────────────────────────────────────────────────
         // Reset Password – validates OTP code and updates password
         // ─────────────────────────────────────────────────────────────
+        public async Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto)
+        {
+            var user = await _userRepo.Query().FirstOrDefaultAsync(u => u.UserId == userId);
+            if (user == null || !BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
+                throw new ArgumentException("La contraseña actual no es correcta.");
+            if (BCrypt.Net.BCrypt.Verify(dto.NewPassword, user.PasswordHash))
+                throw new ArgumentException("La nueva contraseña debe ser diferente de la actual.");
+
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(dto.NewPassword);
+            user.PasswordResetTokenHash = null;
+            user.PasswordResetTokenExpiresUtc = null;
+            user.SessionVersion++;
+            var sessions = _refreshTokenRepo.Query().Where(t => t.UserId == userId && !t.IsRevoked).ToList();
+            foreach (var session in sessions) { session.IsRevoked = true; _refreshTokenRepo.Update(session); }
+            _userRepo.Update(user);
+            await _unitOfWork.SaveChangesAsync();
+        }
+
         public async Task ResetPasswordAsync(ResetPasswordRequestDto dto)
         {
             var email = dto.Email.ToLower().Trim();

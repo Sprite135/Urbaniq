@@ -25,6 +25,10 @@ namespace Ecommerce.Infrastructure.Services
 
         public async Task SendAsync(string toEmail, string subject, string htmlBody)
         {
+            if (Missing(_settings.Host) || Missing(_settings.Username) || Missing(_settings.Password)
+                || Missing(_settings.FromAddress) || _settings.Port is < 1 or > 65535)
+                throw new InvalidOperationException("EmailSettings SMTP configuration is incomplete.");
+
             var message = new MimeMessage();
             message.From.Add(new MailboxAddress(_settings.FromName, _settings.FromAddress));
             message.To.Add(MailboxAddress.Parse(toEmail));
@@ -43,5 +47,8 @@ namespace Ecommerce.Infrastructure.Services
 
             _logger.LogInformation("[Email] Sent '{Subject}' to {To}", subject, toEmail);
         }
+
+        private static bool Missing(string? value) =>
+            string.IsNullOrWhiteSpace(value) || value.StartsWith("SET_VIA", StringComparison.OrdinalIgnoreCase);
     }
 }

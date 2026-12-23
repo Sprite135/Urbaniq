@@ -10,6 +10,12 @@ export function getChatAnswer(input: string, shipping?: ShippingConfig): ChatAns
   if (/\b(persona|asesor humano|agente|whatsapp|wsp|humano)\b/.test(text)) {
     return { text: 'Puedes continuar con atención al cliente usando el botón de WhatsApp de abajo. Tú eliges cuándo enviar el mensaje.' };
   }
+  if (/\b(ia|inteligencia artificial|chatgpt|robot|bot)\b/.test(text)) {
+    return { text: 'Soy un asistente automático con respuestas predefinidas, sin IA generativa. Puedo orientarte sobre la tienda; para una consulta específica, usa el botón de WhatsApp.' };
+  }
+  if (/reclam|queja/.test(text)) {
+    return { text: 'Esta tienda es una demostración académica. Su formulario de reclamaciones es una simulación y no envía una reclamación a una empresa real. Para consultas sobre el proyecto, puedes usar WhatsApp.', link: { label: 'Ver formulario de demostración', to: '/legal/complaints' } };
+  }
   if (/devol|cancel|reembolso|garantia/.test(text)) {
     return { text: 'Abre el detalle de tu pedido para consultar las opciones de cancelación o devolución. Si ya pagaste, la cancelación no reembolsa el dinero automáticamente: coordínalo con atención al cliente.', link: { label: 'Ver cancelaciones y devoluciones', to: '/help#returns' } };
   }

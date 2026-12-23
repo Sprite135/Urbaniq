@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Ecommerce.Application.Common.Settings;
+using Ecommerce.Application.DTOs.Payment;
 using Ecommerce.Infrastructure.Services;
 using FluentAssertions;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,36 @@ namespace Ecommerce.UnitTests.Services;
 
 public sealed class MercadoPagoServiceTests
 {
+    [Fact]
+    public async Task CreateCardPayment_UsesOrderAmountAndStableIdempotencyKey()
+    {
+        var orderId = Guid.NewGuid();
+        var handler = new StubHandler(async request =>
+        {
+            request.RequestUri!.AbsolutePath.Should().Be("/v1/orders");
+            request.Headers.GetValues("X-Idempotency-Key").Should().ContainSingle().Which.Should().Be(orderId.ToString());
+            using var payload = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            payload.RootElement.GetProperty("total_amount").GetString().Should().Be("115.00");
+            payload.RootElement.GetProperty("external_reference").GetString().Should().Be(orderId.ToString());
+            var method = payload.RootElement.GetProperty("transactions").GetProperty("payments")[0].GetProperty("payment_method");
+            method.GetProperty("token").GetString().Should().Be("test-token");
+            method.GetProperty("type").GetString().Should().Be("credit_card");
+            return new HttpResponseMessage(HttpStatusCode.Created)
+            {
+                Content = new StringContent($$"""
+                    {"id":"ORD1234","status":"processed","status_detail":"accredited","external_reference":"{{orderId}}","total_amount":"115.00","total_paid_amount":"115.00","country_code":"PER"}
+                    """, Encoding.UTF8, "application/json")
+            };
+        });
+        var service = CreateService(new MercadoPagoSettings { AccessToken = "TEST-access" }, handler);
+        var card = new MercadoPagoCardRequestDto { Token = "test-token", PaymentMethodId = "visa", PaymentType = "credit_card", Installments = 1, Email = "buyer@example.com" };
+
+        var result = await service.CreateCardPaymentAsync(card, 115m, orderId);
+
+        result.PaymentId.Should().Be("ORD1234");
+        result.Status.Should().Be("approved");
+    }
+
     [Fact]
     public void YapeSandbox_RequiresExplicitSandboxMode()
     {
@@ -65,7 +96,7 @@ public sealed class MercadoPagoServiceTests
     }
 
     [Fact]
-    public async Task CreateCheckout_InSandbox_ReturnsSandboxCheckoutUrl()
+    public async Task CreateCheckout_WithTestUserCredentials_ReturnsInitPoint()
     {
         var handler = new StubHandler(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created)
         {
@@ -88,7 +119,7 @@ public sealed class MercadoPagoServiceTests
 
         service.IsSandboxMode.Should().BeTrue();
         result.PreferenceId.Should().Be("PREF-TEST");
-        result.CheckoutUrl.Should().Be("https://sandbox.mercadopago.com.pe/checkout/test");
+        result.CheckoutUrl.Should().Be("https://www.mercadopago.com.pe/checkout/prod");
     }
 
     [Fact]

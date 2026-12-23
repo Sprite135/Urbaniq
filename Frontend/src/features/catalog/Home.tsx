@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, Tag, Flame, Search, Package, Truck, Headphones, Pause, Play } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, Sparkles, Tag, Flame, Search, Package, Truck, Headphones, Pause, Play, ShieldCheck } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -174,6 +174,9 @@ const Home: React.FC = () => {
                 <p className="mx-auto mt-4 sm:mt-5 max-w-xl text-sm sm:text-base md:text-lg font-medium leading-6 sm:leading-7 text-[#6b7280] dark:text-[#9ca3af] md:mx-0">
                   {currentSlide?.copy}
                 </p>
+                <div className="mx-auto mt-5 flex w-fit items-center gap-2 rounded-full border border-[#d7b46a]/45 bg-white/70 px-3 py-2 text-[10px] font-black uppercase tracking-[0.16em] text-[#5d4014] shadow-sm backdrop-blur-sm dark:bg-[#16181d]/80 dark:text-[#eccd82] md:mx-0">
+                  <ShieldCheck className="h-3.5 w-3.5" /> Catálogo, comparación y seguimiento en un solo lugar
+                </div>
                 <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 sm:gap-4 md:justify-start">
                   <motion.div
                     whileHover={{ scale: 1.05 }}

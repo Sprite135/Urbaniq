@@ -4,6 +4,7 @@ import { Heart, LogOut, Package, Ticket, User, Users, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { logout, selectCurrentUser } from '@/features/auth/authSlice';
 import CouponHistory from '@/features/coupons/CouponHistory';
+import { endBrowserSession } from '@/app/apiSlice';
 
 const AccountPage: React.FC = () => {
   const user = useSelector(selectCurrentUser);
@@ -14,9 +15,8 @@ const AccountPage: React.FC = () => {
   const handleLogout = () => {
     dispatch(logout());
     navigate('/');
+    void endBrowserSession();
   };
-
-  const referralCode = user?.name ? `URB-${user.name.replace(/\s+/g, '').slice(0, 6).toUpperCase()}10` : 'URB-FRIEND10';
 
   return (
     <div className="min-h-dvh bg-gray-50 dark:bg-[#0e0f12]">
@@ -62,7 +62,7 @@ const AccountPage: React.FC = () => {
           <div className="border border-gray-100 dark:border-[#26282e] bg-white dark:bg-[#16181d] p-5">
             <Users className="mb-4 h-5 w-5 text-[#9d731e]" />
             <h2 className="text-sm font-black uppercase tracking-widest text-gray-900 dark:text-[#ece7dd]">Referidos</h2>
-            <p className="mt-2 text-sm text-gray-500 dark:text-[#9a9388]">Comparte el código <strong>{referralCode}</strong>. Tu amigo obtiene 10% de descuento; tú recibes un cupón tras su primer pedido entregado.</p>
+            <p className="mt-2 text-sm text-gray-500 dark:text-[#9a9388]">Programa de referidos en preparación. Consulta las promociones publicadas; todavía no se asignan códigos ni beneficios desde esta pantalla.</p>
           </div>
           <button onClick={handleLogout} className="border border-gray-100 dark:border-[#26282e] bg-white dark:bg-[#16181d] p-5 text-left hover:border-red-200">
             <LogOut className="mb-4 h-5 w-5 text-red-600" />

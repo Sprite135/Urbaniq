@@ -165,7 +165,7 @@ public async Task<Guid> CreateOrderAsync(Guid? userId, CreateOrderRequestDto dto
                 throw new ArgumentException("A transaction ID is required.");
 
             var paymentMethod = dto.PaymentMethod?.Trim().ToLowerInvariant();
-            var allowedPaymentMethods = new[] { "card", "mercadopago", "cod", "yape", "plin" };
+            var allowedPaymentMethods = new[] { "card", "mercadopago", "mercadopago-card", "cod", "yape", "plin" };
             if (!allowedPaymentMethods.Contains(paymentMethod))
             {
                 throw new ArgumentException("A valid payment method is required.");
@@ -278,9 +278,10 @@ public async Task<Guid> CreateOrderAsync(Guid? userId, CreateOrderRequestDto dto
                 // Persist the reservation before exposing a client secret or charging a card.
                 order.PaymentDueAtUtc = DateTime.UtcNow.AddMinutes(30);
             }
-            else if (paymentMethod == "mercadopago")
+            else if (paymentMethod is "mercadopago" or "mercadopago-card")
             {
-                if (!_mercadoPagoService.IsConfigured)
+                if (!_mercadoPagoService.IsConfigured ||
+                    (paymentMethod == "mercadopago-card" && string.IsNullOrEmpty(_mercadoPagoService.PublicKey)))
                     throw new InvalidOperationException("Mercado Pago no está disponible. Elige otro método de pago.");
                 order.PaymentDueAtUtc = DateTime.UtcNow.AddHours(24);
             }
@@ -391,7 +392,8 @@ public async Task<Guid> CreateOrderAsync(Guid? userId, CreateOrderRequestDto dto
 
             if (order.OrderStatus is OrderStatus.Cancelled or OrderStatus.Returned or OrderStatus.RefundInitiated or OrderStatus.Refunded)
                 throw new InvalidOperationException("No se puede confirmar el pago de un pedido cancelado, devuelto o reembolsado.");
-            if (order.PaymentMethod == "card") throw new InvalidOperationException("Los pagos con tarjeta se confirman desde la pasarela.");
+            if (order.PaymentMethod is "card" or "mercadopago-card")
+                throw new InvalidOperationException("Los pagos con tarjeta se confirman desde la pasarela.");
 
             if (!order.IsPaid)
             {
@@ -598,6 +600,7 @@ private static Order CreateOrderFromCart(Guid? userId, CreateOrderRequestDto dto
                 "yape" => "Yape",
                 "plin" => "Plin",
                 "mercadopago" => "Mercado Pago (tarjetas y Yape)",
+                "mercadopago-card" => "Tarjeta con Mercado Pago",
                 "bcp" => "BCP Mobile Banking",
                 "interbank" => "Interbank App",
                 "bbva" => "BBVA App",

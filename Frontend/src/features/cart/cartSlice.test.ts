@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import cartReducer, {
   addToCart,
   clearCart,
@@ -6,6 +6,7 @@ import cartReducer, {
   selectCartCount,
   selectCartTotal,
   updateQuantity,
+  loadCartItems,
 } from './cartSlice';
 import type { Product } from '../catalog/catalogApiSlice';
 
@@ -33,6 +34,7 @@ const sampleProduct: Product = {
 };
 
 describe('cartSlice', () => {
+  afterEach(() => vi.restoreAllMocks());
   beforeEach(() => {
     localStorage.clear();
   });
@@ -118,5 +120,34 @@ describe('cartSlice', () => {
     );
 
     expect(updated.items).toHaveLength(0);
+  });
+
+  it.each(['{bad', 'null', '{}', '[null, {"cartQuantity":1}]'])('recovers from invalid saved cart: %s', value => {
+    localStorage.setItem('cart', value);
+    expect(loadCartItems()).toEqual([]);
+  });
+
+  it('keeps valid saved items and rejects invalid quantities and prices', () => {
+    const item = { ...sampleProduct, cartItemKey: 'prod-1:variant-1', productVariantId: 'variant-1', cartQuantity: 2, selectedSize: 'M', selectedColor: 'Black' };
+    localStorage.setItem('cart', JSON.stringify([item, { ...item, cartQuantity: -1 }, { ...item, price: '100' }, { ...item, discount: 2000 }]));
+    expect(loadCartItems()).toEqual([item]);
+  });
+
+  it('works in memory when browser storage denies reading, writing or removal', () => {
+    vi.spyOn(localStorage, 'getItem').mockImplementation(() => { throw new Error('Storage denied'); });
+    vi.spyOn(localStorage, 'setItem').mockImplementation(() => { throw new Error('Storage denied'); });
+    vi.spyOn(localStorage, 'removeItem').mockImplementation(() => { throw new Error('Storage denied'); });
+    expect(loadCartItems()).toEqual([]);
+    const state = cartReducer(undefined, addToCart({ product: sampleProduct, productVariantId: 'variant-1', selectedSize: 'M', selectedColor: 'Black' }));
+    expect(selectCartCount({ cart: state })).toBe(1);
+    expect(cartReducer(state, clearCart()).items).toEqual([]);
+  });
+
+  it('rejects fractional and non-finite cart quantities', () => {
+    const state = cartReducer(undefined, addToCart({ product: sampleProduct, productVariantId: 'variant-1', selectedSize: 'M', selectedColor: 'Black', quantity: -1 }));
+    expect(state.items).toEqual([]);
+    const valid = cartReducer(state, addToCart({ product: sampleProduct, productVariantId: 'variant-1', selectedSize: 'M', selectedColor: 'Black' }));
+    expect(cartReducer(valid, updateQuantity({ cartItemKey: valid.items[0].cartItemKey, quantity: NaN })).items[0].cartQuantity).toBe(1);
+    expect(cartReducer(valid, updateQuantity({ cartItemKey: valid.items[0].cartItemKey, quantity: 1.5 })).items[0].cartQuantity).toBe(1);
   });
 });

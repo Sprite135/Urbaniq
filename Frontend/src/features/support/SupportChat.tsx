@@ -75,7 +75,7 @@ export default function SupportChat() {
             ))}
           </div>
 
-          <div className="shrink-0 px-4 pb-3">
+          <div className="shrink-0 px-4 pb-3 [@media(max-height:650px)]:hidden">
             <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-[#787163]">¿Por dónde empezamos?</p>
             <div className="flex flex-wrap gap-2">
               {topics.map(topic => <button key={topic} type="button" onClick={() => send(topic)} className="rounded-full border border-[#ded5c3] bg-white px-3 py-2 text-[11px] font-semibold text-[#665026] transition-colors hover:border-[#9d731e] hover:bg-[#f2e9d5] focus-visible:outline-2 focus-visible:outline-[#9d731e]">{topic}</button>)}

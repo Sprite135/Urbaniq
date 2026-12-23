@@ -183,6 +183,16 @@ namespace Ecommerce.Api.Controllers.Identity
             }
         }
 
+        [HttpPost("change-password")]
+        [Authorize]
+        [EnableRateLimiting("LoginPolicy")]
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequestDto dto)
+        {
+            await _authService.ChangePasswordAsync(GetCurrentUserId(), dto);
+            Response.Cookies.Delete("urbaniq.refresh", new CookieOptions { Path = "/api", Secure = Request.IsHttps, SameSite = Request.IsHttps ? SameSiteMode.None : SameSiteMode.Lax });
+            return Ok(new { message = "Contraseña actualizada. Inicia sesión nuevamente." });
+        }
+
         [HttpPut("profile")]
         [Authorize]
         public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequestDto dto)

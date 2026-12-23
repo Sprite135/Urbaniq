@@ -33,11 +33,11 @@ export const couponApiSlice = apiSlice.injectEndpoints({
       invalidatesTags: ['Coupon'],
     }),
     getAvailableCoupons: builder.query<Coupon[], { cartTotal: number }>({
-      query: ({ cartTotal }) => `/Coupons/available?cartTotal=${cartTotal}`,
+      query: ({ cartTotal }) => `/Coupon/available?cartTotal=${cartTotal}`,
       providesTags: ['Coupon'],
     }),
     getUserCouponHistory: builder.query<UserCouponHistory[], void>({
-      query: () => '/Coupons/history',
+      query: () => '/Coupon/history',
       providesTags: ['Coupon'],
     }),
   }),

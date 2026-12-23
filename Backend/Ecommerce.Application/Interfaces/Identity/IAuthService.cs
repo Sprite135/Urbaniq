@@ -27,6 +27,8 @@ namespace Ecommerce.Application.Interfaces.Identity
         /// <summary>Validates the 6-digit code and updates the user's password.</summary>
         Task ResetPasswordAsync(ResetPasswordRequestDto dto);
 
+        Task ChangePasswordAsync(Guid userId, ChangePasswordRequestDto dto);
+
         /// <summary>Updates the user's profile information. Returns updated user.</summary>
         Task<UserResponseDto> UpdateProfileAsync(Guid userId, UpdateProfileRequestDto dto);
 

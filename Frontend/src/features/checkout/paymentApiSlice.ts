@@ -37,11 +37,6 @@ export interface PaymentConfigResponse {
   yapeSandboxEnabled: boolean;
 }
 
-export interface MercadoPagoCheckoutResponse {
-  preferenceId: string;
-  checkoutUrl: string;
-}
-
 export interface YapeSandboxResponse {
   paymentId: string;
   status: string;
@@ -104,12 +99,23 @@ export const paymentApiSlice = apiSlice.injectEndpoints({
       }),
     }),
 
-    createMercadoPagoCheckout: builder.mutation<MercadoPagoCheckoutResponse, CreatePaymentIntentRequest>({
-      query: (body) => ({
-        url: '/Payment/mercadopago/checkout',
-        method: 'POST',
-        body,
-      }),
+    createMercadoPagoCardPayment: builder.mutation<{ paymentId: string; status: string; isPaid: boolean; totalPrice: number }, {
+      orderId: string;
+      expectedAmount: number;
+      token: string;
+      paymentMethodId: string;
+      installments: number;
+      paymentType: string;
+      email: string;
+      identificationType?: string;
+      identificationNumber?: string;
+    }>({
+      query: (body) => ({ url: '/Payment/mercadopago/card', method: 'POST', body }),
+      invalidatesTags: ['Order'],
+    }),
+
+    createSandboxCardToken: builder.mutation<{ token: string }, void>({
+      query: () => ({ url: '/Payment/mercadopago/card-sandbox-token', method: 'POST' }),
     }),
 
     createYapeSandboxPayment: builder.mutation<YapeSandboxResponse, { orderId: string; token: string; phoneNumber: string }>({
@@ -118,6 +124,11 @@ export const paymentApiSlice = apiSlice.injectEndpoints({
         method: 'POST',
         body,
       }),
+    }),
+
+    verifyMercadoPagoPayment: builder.mutation<{ status: string; isPaid: boolean }, { orderId: string; paymentId: string }>({
+      query: (body) => ({ url: '/Payment/mercadopago/verify', method: 'POST', body }),
+      invalidatesTags: ['Order'],
     }),
 
     /** Verifies a payment using its PaymentIntent ID */
@@ -137,7 +148,9 @@ export const {
   useGetMerchantMethodsQuery,
   useUploadVoucherMutation,
   useCreatePaymentIntentMutation,
-  useCreateMercadoPagoCheckoutMutation,
+  useCreateMercadoPagoCardPaymentMutation,
+  useCreateSandboxCardTokenMutation,
   useCreateYapeSandboxPaymentMutation,
+  useVerifyMercadoPagoPaymentMutation,
   useVerifyPaymentMutation,
 } = paymentApiSlice;

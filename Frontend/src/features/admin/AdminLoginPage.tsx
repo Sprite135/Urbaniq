@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { Loader2, LockKeyhole, Eye, EyeOff } from 'lucide-react';
 import { useLoginMutation } from '../auth/authApiSlice';
 import { setCredentials } from '../auth/authSlice';
+import AccountNotice from '../auth/AccountNotice';
 
 const getApiError = (error: unknown, fallback: string) => {
   const apiError = error as { 
@@ -64,6 +65,7 @@ const AdminLoginPage: React.FC = () => {
           <h1 className="mt-2 text-3xl font-black uppercase tracking-[0.1em]">Consola de administración</h1>
         </div>
 
+        <AccountNotice />
         <div className="space-y-4">
           <label className="block">
             <span className="text-xs font-black uppercase tracking-[0.18em] text-[#9ba4b5]">Correo de administrador</span>

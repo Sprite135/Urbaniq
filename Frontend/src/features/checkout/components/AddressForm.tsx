@@ -62,7 +62,7 @@ const AddressForm: React.FC<AddressFormProps> = ({ initialData, onSuccess, onCan
 
   const validateForm = () => {
     const nextErrors: Partial<Record<keyof FormState, string>> = {};
-    if (!/^[A-Za-z][A-Za-z\s.'-]{1,99}$/.test(form.fullName.trim())) {
+    if (!/^[\p{L}][\p{L}\p{M}\s.'’-]{1,99}$/u.test(form.fullName.trim())) {
       nextErrors.fullName = 'Ingresa un nombre completo válido.';
     }
     if (!/^\d{9}$/.test(form.phoneNumber)) {

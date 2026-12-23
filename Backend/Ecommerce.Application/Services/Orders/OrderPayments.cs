@@ -8,6 +8,26 @@ namespace Ecommerce.Application.Services.Orders;
 
 public partial class OrderService
 {
+    public async Task<MercadoPagoPaymentDto> StartMercadoPagoCardPaymentAsync(
+        MercadoPagoCardRequestDto request, Guid userId)
+    {
+        var order = await _orderRepo.Query().FirstOrDefaultAsync(o => o.OrderId == request.OrderId && o.UserId == userId)
+            ?? throw new KeyNotFoundException("Pedido no encontrado.");
+        if (order.PaymentMethod != "mercadopago-card" || order.IsPaid || order.OrderStatus != OrderStatus.Pending ||
+            order.PaymentDueAtUtc <= DateTime.UtcNow || !string.IsNullOrEmpty(order.PaymentIntentId))
+            throw new InvalidOperationException("Este pedido ya no admite un pago con tarjeta de Mercado Pago.");
+        if (request.ExpectedAmount <= 0 || request.ExpectedAmount != order.TotalPrice)
+            throw new InvalidOperationException("El total del pedido cambió. Revisa el importe antes de pagar.");
+
+        var payment = await _mercadoPagoService.CreateCardPaymentAsync(request, order.TotalPrice, order.OrderId);
+        if (!Guid.TryParse(payment.ExternalReference, out var reference) || reference != order.OrderId ||
+            payment.TransactionAmount != order.TotalPrice || !string.Equals(payment.CurrencyId, "PEN", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("El pago no coincide con el pedido.");
+
+        await ConfirmMercadoPagoPaymentAsync(payment);
+        return payment;
+    }
+
     public async Task<MercadoPagoPaymentDto> StartYapeSandboxPaymentAsync(Guid orderId, Guid userId, string token, string phoneNumber)
     {
         var order = await _orderRepo.Query().FirstOrDefaultAsync(o => o.OrderId == orderId && o.UserId == userId)
@@ -39,7 +59,7 @@ public partial class OrderService
             throw new InvalidOperationException("Mercado Pago devolvió una referencia inválida.");
         var order = await _orderRepo.Query().IgnoreQueryFilters().FirstOrDefaultAsync(o => o.OrderId == orderId)
             ?? throw new KeyNotFoundException("Pedido no encontrado.");
-        if (order.PaymentMethod != "mercadopago" || payment.TransactionAmount != order.TotalPrice ||
+        if (order.PaymentMethod is not ("mercadopago" or "mercadopago-card") || payment.TransactionAmount != order.TotalPrice ||
             !string.Equals(payment.CurrencyId, "PEN", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("El pago no coincide con el pedido.");
         if (order.IsPaid) return;
@@ -149,7 +169,7 @@ public partial class OrderService
         if (order.PaymentMethod == "card")
             await _paymentGateway.RefundAsync(order.PaymentIntentId ?? order.TransactionId, delta,
                 $"refund-{order.OrderId}-{amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
-        else if (order.PaymentMethod == "mercadopago")
+        else if (order.PaymentMethod is "mercadopago" or "mercadopago-card")
             await _mercadoPagoService.RefundAsync(order.PaymentIntentId ?? order.TransactionId, delta,
                 $"refund-mp-{order.OrderId}-{amount.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}");
         // Offline refunds are explicitly attested by staff at the endpoint.
@@ -166,11 +186,16 @@ public partial class OrderService
         if (refundedAmount > order.TotalPrice) throw new InvalidOperationException("El reembolso supera el importe del pedido.");
         order.RefundedAmount = refundedAmount;
         order.RefundedAtUtc = DateTime.UtcNow;
-        var previous = order.StatusBeforeRefund ?? order.OrderStatus;
+        // The saved state only belongs to an in-progress refund. An older partial
+        // refund must not override a delivery completed since that refund.
+        var previous = order.OrderStatus == OrderStatus.RefundInitiated
+            ? order.StatusBeforeRefund ?? order.OrderStatus
+            : order.OrderStatus;
         if (refundedAmount == order.TotalPrice && previous is OrderStatus.Pending or OrderStatus.Processing or OrderStatus.Cancelled)
             RestoreStock(order);
         order.OrderStatus = refundedAmount == order.TotalPrice ? OrderStatus.Refunded : previous;
         order.RefundTargetAmount = null;
+        order.StatusBeforeRefund = null;
         _orderRepo.Update(order);
         await _unitOfWork.SaveChangesAsync();
     }

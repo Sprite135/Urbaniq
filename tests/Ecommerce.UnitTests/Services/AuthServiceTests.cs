@@ -383,6 +383,31 @@ public class AuthServiceTests
     }
 
     [Fact]
+    public async Task ForgotPasswordAsync_EmailFailure_AllowsImmediateRetry()
+    {
+        var user = new User { UserId = Guid.NewGuid(), Name = "Jane", Email = "jane@test.com" };
+        _userRepoMock.Setup(repo => repo.Query()).Returns(new List<User> { user }.AsQueryable().BuildMock());
+        _unitOfWorkMock.Setup(work => work.SaveChangesAsync(default)).ReturnsAsync(1);
+        _notificationServiceMock
+            .SetupSequence(service => service.SendPasswordResetEmailAsync("jane@test.com", "Jane", It.IsAny<string>()))
+            .ThrowsAsync(new InvalidOperationException("SMTP unavailable"))
+            .Returns(Task.CompletedTask);
+        var request = new ForgotPasswordRequestDto { Email = "jane@test.com" };
+
+        await _sut.ForgotPasswordAsync(request);
+
+        user.PasswordResetTokenHash.Should().BeNull();
+        user.PasswordResetTokenExpiresUtc.Should().BeNull();
+
+        await _sut.ForgotPasswordAsync(request);
+
+        user.PasswordResetTokenHash.Should().NotBeNull();
+        user.PasswordResetTokenExpiresUtc.Should().BeAfter(DateTime.UtcNow);
+        _notificationServiceMock.Verify(
+            service => service.SendPasswordResetEmailAsync("jane@test.com", "Jane", It.IsAny<string>()), Times.Exactly(2));
+    }
+
+    [Fact]
     public async Task VerifyOtpAsync_ValidCode_ReturnsTrue()
     {
         const string otp = "123456";

@@ -2,14 +2,10 @@ import React from 'react';
 import { useGetAvailableCouponsQuery, useClaimAutomaticCouponsMutation } from './couponApiSlice';
 import { toast } from 'react-toastify';
 import { getApiErrorMessage } from '@/app/apiError';
-import { useSelector } from 'react-redux';
-import { selectCartTotal } from '../cart/cartSlice';
 import { Tag, Clock, DollarSign, Percent } from 'lucide-react';
-import type { RootState } from '@/app/store';
 
-const AvailableCoupons: React.FC = () => {
-  const cartTotal = useSelector((state: RootState) => selectCartTotal(state));
-  const { data: availableCoupons, isLoading } = useGetAvailableCouponsQuery({ cartTotal }, { skip: cartTotal === 0 });
+const AvailableCoupons: React.FC<{ cartTotal: number }> = ({ cartTotal }) => {
+  const { data: availableCoupons, isLoading, isError, refetch } = useGetAvailableCouponsQuery({ cartTotal }, { skip: cartTotal === 0 });
 
   const [claim, { isLoading: claiming }] = useClaimAutomaticCouponsMutation();
   const claimButton = <button type="button" disabled={claiming} className="my-2 rounded border px-3 py-2 text-sm font-semibold disabled:opacity-50"
@@ -24,6 +20,8 @@ const AvailableCoupons: React.FC = () => {
       </div>
     );
   }
+
+  if (isError) return <div role="alert" className="p-4 text-sm">No pudimos consultar tus cupones. <button type="button" className="underline" onClick={() => { void refetch(); }}>Volver a intentar</button></div>;
 
   if (!availableCoupons || availableCoupons.length === 0) {
     return (

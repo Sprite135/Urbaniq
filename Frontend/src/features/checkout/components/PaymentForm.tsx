@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowLeft, CheckCircle, CreditCard, Lock, ShieldCheck, X, XCircle, Smartphone, QrCode, Wallet } from 'lucide-react';
-import { useCreateMercadoPagoCheckoutMutation, useCreatePaymentIntentMutation, useCreateYapeSandboxPaymentMutation, useGetMerchantMethodsQuery, useGetPaymentConfigQuery, useGetShippingConfigQuery, useVerifyPaymentMutation } from '../paymentApiSlice';
+import { ArrowLeft, CheckCircle, CreditCard, Lock, ShieldCheck, X, XCircle, Smartphone, QrCode } from 'lucide-react';
+import { useCreateMercadoPagoCardPaymentMutation, useCreatePaymentIntentMutation, useCreateSandboxCardTokenMutation, useCreateYapeSandboxPaymentMutation, useGetMerchantMethodsQuery, useGetPaymentConfigQuery, useGetShippingConfigQuery, useVerifyPaymentMutation } from '../paymentApiSlice';
 import type { ShippingConfig } from '../paymentApiSlice';
 import { useAttachVoucherMutation, usePlaceOrderMutation } from '@/features/orders/orderApiSlice';
 import type { CartResponse } from '@/features/cart/cartApiSlice';
@@ -13,16 +14,18 @@ import ProductImage from '@/features/catalog/components/ProductImage';
 import { getApiErrorMessage } from '@/app/apiError';
 import { calculateShippingCost, PROVINCE_AGENCIES, resolveShippingProvider } from '../deliveryHelper';
 import { isMerchantPaymentConfigured } from '../merchantPayment';
-import { createYapeSandboxToken } from '../mercadoPagoYape';
+import { createYapeSandboxToken, mercadoPagoSandboxCard, mercadoPagoSandboxPayer, type MercadoPagoCardData } from '../mercadoPagoYape';
+import MercadoPagoCardForm from './MercadoPagoCardForm';
 
 export interface OrderSuccessDetails {
   orderId: string;
+  totalAmount: number;
   cart: CartResponse;
   address?: Address | null;
   paymentMethod: PaymentMethod;
 }
 
-export type PaymentMethod = 'card' | 'mercadopago' | 'yape-sandbox' | 'cod' | 'yape' | 'plin' | 'bcp' | 'interbank' | 'bbva' | 'scotiabank' | 'pagoefectivo';
+export type PaymentMethod = 'card' | 'mercadopago-card' | 'yape-sandbox' | 'cod' | 'yape' | 'plin' | 'bcp' | 'interbank' | 'bbva' | 'scotiabank' | 'pagoefectivo';
 
 interface PaymentFormProps {
   cart: CartResponse;
@@ -30,14 +33,16 @@ interface PaymentFormProps {
   address?: Address | null;
   onBack: () => void;
   onOrderSuccess: (details: OrderSuccessDetails) => void;
+  onOrderReserved?: (orderId: string) => void;
 }
 
-const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; mercadoPagoEnabled?: boolean; mercadoPagoSandboxMode?: boolean; mercadoPagoPublicKey?: string; yapeSandboxEnabled?: boolean; shippingConfig: ShippingConfig }> = ({
+export const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; mercadoPagoEnabled?: boolean; mercadoPagoSandboxMode?: boolean; mercadoPagoPublicKey?: string; yapeSandboxEnabled?: boolean; shippingConfig: ShippingConfig }> = ({
   cart,
   addressId,
   address,
   onBack,
   onOrderSuccess,
+  onOrderReserved,
   stripeEnabled = true,
   mercadoPagoEnabled = false,
   mercadoPagoSandboxMode = false,
@@ -48,8 +53,10 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
   const stripe = useStripe();
   const elements = useElements();
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(yapeSandboxEnabled ? 'yape-sandbox' : mercadoPagoEnabled ? 'mercadopago' : stripeEnabled ? 'card' : 'cod');
+  const mercadoPagoCardEnabled = mercadoPagoEnabled && Boolean(mercadoPagoPublicKey);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(yapeSandboxEnabled ? 'yape-sandbox' : mercadoPagoCardEnabled ? 'mercadopago-card' : stripeEnabled ? 'card' : 'cod');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [sandboxCardFilled, setSandboxCardFilled] = useState(false);
   const [failureMessage, setFailureMessage] = useState<string | null>(null);
   const [cardErrors, setCardErrors] = useState<{ number: string | null; expiry: string | null; cvc: string | null }>({
     number: null,
@@ -73,15 +80,24 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
 
   const [checkoutKey] = useState(() => crypto.randomUUID());
   const [reservedOrderId, setReservedOrderId] = useState<string>();
+  const reservedOrderRef = useRef<string | undefined>(undefined);
+  const paymentInProgress = useRef(false);
+  const [pendingMercadoPagoId, setPendingMercadoPagoId] = useState<string>();
+  const rememberOrder = (id: string) => {
+    reservedOrderRef.current = id;
+    setReservedOrderId(id);
+    onOrderReserved?.(id);
+  };
   const [createPaymentIntent] = useCreatePaymentIntentMutation();
-  const [createMercadoPagoCheckout] = useCreateMercadoPagoCheckoutMutation();
+  const [createMercadoPagoCardPayment] = useCreateMercadoPagoCardPaymentMutation();
+  const [createSandboxCardToken] = useCreateSandboxCardTokenMutation();
   const [createYapeSandboxPayment] = useCreateYapeSandboxPaymentMutation();
   const [verifyPayment] = useVerifyPaymentMutation();
   const [placeOrder] = usePlaceOrderMutation();
   const [attachVoucher] = useAttachVoucherMutation();
   const { data: merchantMethods } = useGetMerchantMethodsQuery();
 
-  const isOfflineTransfer = !['card', 'mercadopago', 'yape-sandbox', 'cod'].includes(paymentMethod);
+  const isOfflineTransfer = !['card', 'mercadopago-card', 'yape-sandbox', 'cod'].includes(paymentMethod);
   const activeMerchant = paymentMethod === 'yape' ? merchantMethods?.yape
     : paymentMethod === 'plin' ? merchantMethods?.plin
     : undefined;
@@ -140,29 +156,40 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
 
   const isProvince = address?.deliveryZone !== 'LimaMetropolitana';
   const shippingCost = calculateShippingCost(address?.deliveryZone, finalAmount, shippingConfig);
-  const orderTotal = finalAmount + shippingCost;
+  const orderTotal = Number((finalAmount + shippingCost).toFixed(2));
   const shippingProvider = resolveShippingProvider(address?.deliveryZone, agency);
 
   const paymentButtonText = useMemo(() => {
     if (paymentMethod === 'cod') return 'Realizar pedido (Pago contra entrega)';
-    if (paymentMethod === 'mercadopago' && mercadoPagoSandboxMode) return 'Continuar con tarjeta de prueba';
     if (isOfflineTransfer) return 'Confirmar pedido';
     return `Pagar S/ ${orderTotal.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  }, [paymentMethod, isOfflineTransfer, mercadoPagoSandboxMode, orderTotal]);
+  }, [paymentMethod, isOfflineTransfer, orderTotal]);
+
+  const copyTestValue = async (value: string, label: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`${label} copiado. Pégalo en el campo de la tarjeta.`);
+    } catch {
+      toast.error('No se pudo copiar. Puedes ingresar el dato que aparece en pantalla.');
+    }
+  };
 
   const invoiceSelectedClass = 'border-[#111827] bg-[#f3ecdf]/60 dark:bg-[#9d731e]/20 dark:border-[#9d731e]';
   const invoiceUnselectedClass = 'border-gray-200 hover:border-gray-300 dark:border-[#33363d] dark:hover:border-[#9d731e]';
 
-  const handlePayment = async () => {
+  const handlePayment = async (card?: MercadoPagoCardData & { paymentType: string }, useSandboxCard = false) => {
+    if (paymentInProgress.current || reservedOrderRef.current) return;
     setFailureMessage(null);
 
     if (invoiceType === 'Factura' && (!ruc.trim() || !razonSocial.trim())) {
       toast.error('Ingresa RUC y razón social para facturación.');
+      if (card) throw new Error('Faltan los datos de facturación.');
       return;
     }
 
     const isCardPayment = paymentMethod === 'card';
-    const isMercadoPagoPayment = paymentMethod === 'mercadopago';
+    const isMercadoPagoPayment = paymentMethod === 'mercadopago-card';
+    if (useSandboxCard && (!isMercadoPagoPayment || !mercadoPagoSandboxMode || !sandboxCardFilled)) return;
     const isYapeSandboxPayment = paymentMethod === 'yape-sandbox';
 
     if (isYapeSandboxPayment && (!yapeSandboxEnabled || !mercadoPagoPublicKey)) {
@@ -190,6 +217,10 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
       }
     }
 
+    if (isMercadoPagoPayment && (!mercadoPagoCardEnabled || (!card?.token && !useSandboxCard)))
+      throw new Error('El formulario de tarjeta no está listo.');
+
+    paymentInProgress.current = true;
     setIsProcessing(true);
     try {
       if (isYapeSandboxPayment) {
@@ -207,20 +238,29 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
           shippingProvider,
           couponCode: cart.couponCode,
         }).unwrap();
-        setReservedOrderId(placed.orderId);
+        rememberOrder(placed.orderId);
         const result = await createYapeSandboxPayment({ orderId: placed.orderId, token, phoneNumber: yapeTestPhone }).unwrap();
         if (!result.isSuccessful) throw new Error(`Mercado Pago devolvió el estado: ${result.status}.`);
         onOrderSuccess({
           orderId: placed.orderId,
+          totalAmount: orderTotal,
           cart: { ...cart, items: cart.items.map((item) => ({ ...item })) },
           address,
           paymentMethod: 'yape-sandbox',
         });
       } else if (isMercadoPagoPayment) {
+        const cardPayment = useSandboxCard ? {
+          token: (await createSandboxCardToken().unwrap()).token,
+          payment_method_id: 'master',
+          paymentType: 'credit_card',
+          installments: 1,
+          payer: mercadoPagoSandboxPayer,
+        } : card;
+        if (!cardPayment) throw new Error('El formulario de tarjeta no está listo.');
         const placed = await placeOrder({
           addressId,
           transactionId: checkoutKey,
-          paymentMethod: 'mercadopago',
+          paymentMethod: 'mercadopago-card',
           invoiceType,
           ruc: invoiceType === 'Factura' ? ruc.trim() : undefined,
           razonSocial: invoiceType === 'Factura' ? razonSocial.trim() : undefined,
@@ -228,11 +268,32 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
           shippingProvider,
           couponCode: cart.couponCode,
         }).unwrap();
-        setReservedOrderId(placed.orderId);
-        const checkout = await createMercadoPagoCheckout({ orderId: placed.orderId }).unwrap();
-        if (!checkout.checkoutUrl) throw new Error('Mercado Pago no devolvió una URL de pago.');
-        window.location.assign(checkout.checkoutUrl);
-        return;
+        rememberOrder(placed.orderId);
+        const result = await createMercadoPagoCardPayment({
+          orderId: placed.orderId,
+          expectedAmount: orderTotal,
+          token: cardPayment.token,
+          paymentMethodId: cardPayment.payment_method_id,
+          installments: cardPayment.installments,
+          paymentType: cardPayment.paymentType,
+          email: cardPayment.payer.email,
+          identificationType: cardPayment.payer.identification?.type,
+          identificationNumber: cardPayment.payer.identification?.number,
+        }).unwrap();
+        if (!result.isPaid) {
+          if (result.status === 'pending' || result.status === 'in_process') {
+            setPendingMercadoPagoId(result.paymentId);
+            return;
+          }
+          throw new Error('Mercado Pago no aprobó el pago con tarjeta.');
+        }
+        onOrderSuccess({
+          orderId: placed.orderId,
+          totalAmount: result.totalPrice,
+          cart: { ...cart, items: cart.items.map((item) => ({ ...item })) },
+          address,
+          paymentMethod: 'mercadopago-card',
+        });
       } else if (isCardPayment && stripeEnabled) {
         const cardElement = elements!.getElement(CardNumberElement);
         if (!cardElement) throw new Error('Card element not found');
@@ -249,13 +310,11 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
           couponCode: cart.couponCode,
         }).unwrap();
 
-        setReservedOrderId(placed.orderId);
+        rememberOrder(placed.orderId);
         const intentResult = await createPaymentIntent({ orderId: placed.orderId }).unwrap();
         const clientSecret = intentResult.data?.clientSecret;
         if (!clientSecret) {
-          toast.error('No se pudo iniciar el pago. Por favor, inténtalo de nuevo.');
-          setIsProcessing(false);
-          return;
+          throw new Error('No se pudo iniciar el pago. Tu pedido está registrado; comprueba su estado desde Mis pedidos.');
         }
 
         const { error, paymentIntent } = await stripe!.confirmCardPayment(clientSecret, {
@@ -271,7 +330,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
               : error?.code === 'invalid_number' || error?.code === 'incorrect_number'
                 ? 'El número de tarjeta ingresado no es válido. Por favor, verifícalo e inténtalo de nuevo.'
                 : error?.message || 'El pago falló.';
-          setFailureMessage(reservedOrderId ? `${message} Tu pedido quedó guardado. Continúa el pago desde Mis pedidos.` : message);
+          setFailureMessage(`${message} Tu pedido quedó guardado. Comprueba su estado antes de volver a pagar.`);
           toast.error(message);
           setIsProcessing(false);
           return;
@@ -284,6 +343,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
 
         onOrderSuccess({
           orderId: placed.orderId,
+          totalAmount: orderTotal,
           cart: { ...cart, items: cart.items.map((item) => ({ ...item })) },
           address,
           paymentMethod: 'card',
@@ -303,6 +363,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
           couponCode: cart.couponCode,
         }).unwrap();
 
+        rememberOrder(placed.orderId);
         if (approvalCode.trim() && placed.orderId) {
           try {
             await attachVoucher({ orderId: placed.orderId, approvalCode: approvalCode.trim() }).unwrap();
@@ -313,6 +374,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
 
         onOrderSuccess({
           orderId: placed.orderId,
+          totalAmount: orderTotal,
           cart: { ...cart, items: cart.items.map((item) => ({ ...item })) },
           address,
           paymentMethod,
@@ -320,12 +382,24 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
       }
     } catch (error: unknown) {
       const message = getApiErrorMessage(error, 'El pago falló. Por favor, inténtalo de nuevo.');
-      setFailureMessage(message);
+      setFailureMessage(reservedOrderRef.current ? `${message} Tu pedido está registrado. Comprueba su estado antes de intentar otro pago.` : message);
       toast.error(message);
+      if (card) throw error;
     } finally {
+      paymentInProgress.current = false;
       setIsProcessing(false);
     }
   };
+
+  if (pendingMercadoPagoId && reservedOrderId) {
+    return (
+      <div role="status" className="space-y-4 border border-gray-200 bg-white p-8 text-center text-gray-900">
+        <h2 className="text-xl font-bold">Pago pendiente de confirmación</h2>
+        <p>Mercado Pago está procesando el pago. Puedes consultar el estado desde tu pedido.</p>
+        <Link className="font-bold underline" to={`/orders/${reservedOrderId}?payment_id=${encodeURIComponent(pendingMercadoPagoId)}`}>Ver mi pedido</Link>
+      </div>
+    );
+  }
 
   if (failureMessage) {
     return (
@@ -345,18 +419,18 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
         <h2 className="mb-2 text-2xl font-black uppercase tracking-tight text-gray-900 dark:text-[#ece7dd]">Pago fallido</h2>
         <p className="mx-auto mb-8 max-w-sm text-sm text-gray-500 dark:text-[#9a9388]">{failureMessage}</p>
         <div className="flex flex-col justify-center gap-3 sm:flex-row">
-          <button
+          {reservedOrderId ? <Link to={`/orders/${reservedOrderId}`} className="bg-[#111827] px-8 py-3 text-xs font-bold uppercase tracking-widest text-white">Continuar con mi pedido</Link> : <button
             onClick={() => setFailureMessage(null)}
             className="bg-[#111827] px-8 py-3 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#1f2740]"
           >
             Reintentar
-          </button>
-          <button
+          </button>}
+          {!reservedOrderId && <button
             onClick={onBack}
             className="border border-gray-300 px-8 py-3 text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-[#9ca3af] transition-colors hover:border-gray-400"
           >
             Revisar pedido
-          </button>
+          </button>}
         </div>
       </motion.div>
     );
@@ -448,28 +522,26 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
             </label>
           </div>
           )}
-          {mercadoPagoEnabled && (
+          {mercadoPagoCardEnabled && (
           <div
-            onClick={() => setPaymentMethod('mercadopago')}
+            onClick={() => setPaymentMethod('mercadopago-card')}
             className={`border transition-colors ${
-              paymentMethod === 'mercadopago' ? 'border-[#111827] bg-[#f3ecdf]/60 dark:bg-[#9d731e]/20 dark:border-[#9d731e]' : 'border-gray-200 hover:border-gray-300 dark:border-[#33363d] dark:hover:border-[#9d731e]'
+              paymentMethod === 'mercadopago-card' ? 'border-[#111827] bg-[#f3ecdf]/60 dark:bg-[#9d731e]/20 dark:border-[#9d731e]' : 'border-gray-200 hover:border-gray-300 dark:border-[#33363d] dark:hover:border-[#9d731e]'
             } cursor-pointer`}
           >
             <label className="flex cursor-pointer items-center gap-3 p-3 sm:gap-4 sm:p-4">
               <input
                 type="radio"
                 name="payment"
-                checked={paymentMethod === 'mercadopago'}
-                onChange={() => setPaymentMethod('mercadopago')}
+                checked={paymentMethod === 'mercadopago-card'}
+                onChange={() => setPaymentMethod('mercadopago-card')}
                 className="accent-[#9d731e]"
               />
-              {mercadoPagoSandboxMode
-                ? <CreditCard className="h-5 w-5 text-[#009ee3]" />
-                : <Wallet className="h-5 w-5 text-[#009ee3]" />}
+              <CreditCard className="h-5 w-5 text-[#009ee3]" />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-bold text-gray-900 dark:text-[#ece7dd]">
-                    {mercadoPagoSandboxMode ? 'Tarjetas de prueba' : 'Mercado Pago'}
+                    {mercadoPagoSandboxMode ? 'Tarjeta de prueba con Mercado Pago' : 'Tarjeta con Mercado Pago'}
                   </p>
                   {mercadoPagoSandboxMode && (
                     <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide text-emerald-700">
@@ -479,42 +551,14 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
                 </div>
                 <p className="text-xs text-gray-500 dark:text-[#9a9388]">
                   {mercadoPagoSandboxMode
-                    ? 'Visa y Mastercard ficticias mediante el checkout oficial de Mercado Pago'
-                    : 'Tarjetas y Yape con confirmación automática'}
+                    ? 'Visa y Mastercard ficticias para probar el formulario'
+                    : 'Crédito o débito en el checkout de Urbaniq'}
                 </p>
               </div>
             </label>
           </div>
           )}
 
-          {paymentMethod === 'mercadopago' && mercadoPagoSandboxMode && (
-            <div className="rounded-xl border border-[#009ee3]/25 bg-[#f2faff] p-4 dark:border-[#009ee3]/30 dark:bg-[#10202a]">
-              <div className="flex items-start gap-3">
-                <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-[#009ee3]" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-black text-gray-900 dark:text-[#ece7dd]">Datos oficiales para aprobar la prueba</p>
-                  <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-[#b8b0a5]">
-                    Usa una de estas tarjetas en la pantalla de Mercado Pago. Son datos ficticios del Sandbox.
-                  </p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    {[
-                      { brand: 'Mastercard crédito', number: '5031 7557 3453 0604' },
-                      { brand: 'Visa crédito', number: '4009 1753 3280 6176' },
-                    ].map(card => (
-                      <div key={card.number} className="rounded-lg border border-white/80 bg-white p-3 shadow-sm dark:border-[#30343d] dark:bg-[#16181d]">
-                        <p className="text-[10px] font-black uppercase tracking-wider text-[#009ee3]">{card.brand}</p>
-                        <p className="mt-1 break-all font-mono text-sm font-bold text-gray-900 dark:text-[#ece7dd]">{card.number}</p>
-                        <p className="mt-2 text-[11px] text-gray-600 dark:text-[#b8b0a5]">Vence 11/30 · CVV 123</p>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
-                    Titular <strong>APRO</strong> · Documento <strong>123456789</strong> · Resultado: pago aprobado
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
           {stripeEnabled && (
           <div
             onClick={() => {
@@ -863,16 +907,101 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
         </div>
       </div>
 
+      {paymentMethod === 'mercadopago-card' && mercadoPagoSandboxMode && !sandboxCardFilled && (
+        <div className="rounded-xl border border-[#009ee3]/25 bg-[#f2faff] p-4 dark:border-[#009ee3]/30 dark:bg-[#10202a]">
+          <div className="flex items-start gap-3">
+            <CreditCard className="mt-0.5 h-5 w-5 shrink-0 text-[#009ee3]" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-black text-gray-900 dark:text-[#ece7dd]">Datos oficiales para aprobar la prueba</p>
+              <button
+                type="button"
+                onClick={() => setSandboxCardFilled(true)}
+                disabled={isProcessing}
+                className="mt-3 border border-[#c9a756] bg-[#c9a756] px-4 py-2 text-sm font-bold text-[#18130b] hover:bg-[#dbc493] disabled:opacity-50"
+              >
+                Llenar datos de prueba
+              </button>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {[
+                  { brand: 'Mastercard crédito', number: '5031 7557 3453 0604' },
+                  { brand: 'Visa crédito', number: '4009 1753 3280 6176' },
+                ].map(card => (
+                  <div key={card.number} className="rounded-lg border border-white/80 bg-white p-3 shadow-sm dark:border-[#30343d] dark:bg-[#16181d]">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-[#009ee3]">{card.brand}</p>
+                    <p className="mt-1 break-all font-mono text-sm font-bold text-gray-900 dark:text-[#ece7dd]">{card.number}</p>
+                    <button type="button" onClick={() => { void copyTestValue(card.number.replaceAll(' ', ''), 'Número'); }} className="mt-2 text-xs font-semibold text-[#715012] underline underline-offset-4 dark:text-[#dbc493]">
+                      Copiar número de {card.brand}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                  {[
+                    { label: 'Vencimiento', value: '11/30' },
+                    { label: 'CVV', value: '123' },
+                    { label: 'Titular', value: 'APRO' },
+                  ].map(({ label, value }) => (
+                    <button key={label} type="button" onClick={() => { void copyTestValue(value, label); }} className="underline underline-offset-4">
+                      Copiar {label.toLowerCase()} <strong>{value}</strong>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {paymentMethod === 'mercadopago-card' && mercadoPagoSandboxMode && sandboxCardFilled && (
+        <section aria-label="Tarjeta de prueba completada" className="space-y-4 border border-gray-100 bg-white p-4 sm:p-6 dark:border-[#26282e] dark:bg-[#16181d]">
+          <h3 className="font-bold text-gray-900 dark:text-[#ece7dd]">Mastercard de prueba</h3>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              { label: 'Número de tarjeta', value: mercadoPagoSandboxCard.cardNumber.replace(/(.{4})(?=.)/g, '$1 ') },
+              { label: 'Titular', value: mercadoPagoSandboxCard.cardholderName },
+              { label: 'Vencimiento', value: `${mercadoPagoSandboxCard.cardExpirationMonth}/${mercadoPagoSandboxCard.cardExpirationYear.slice(-2)}` },
+              { label: 'Código de seguridad', value: mercadoPagoSandboxCard.securityCode },
+              { label: 'DNI', value: mercadoPagoSandboxPayer.identification.number },
+              { label: 'Correo', value: mercadoPagoSandboxPayer.email },
+            ].map(({ label, value }) => (
+              <label key={label} className="block min-w-0 text-sm font-semibold text-gray-700 dark:text-[#ece7dd]">
+                {label}
+                <input readOnly value={value} className="mt-1 w-full border border-gray-300 bg-gray-50 px-3 py-2 font-normal dark:border-[#635b50] dark:bg-[#0e0f12]" />
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-gray-600 dark:text-[#bbb3a7]">1 cuota · Sin dinero real</p>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" disabled={isProcessing} onClick={() => { void handlePayment(undefined, true); }} className="bg-[#c9a756] px-6 py-3 text-sm font-bold text-[#18130b] hover:bg-[#dbc493] disabled:opacity-50">
+              {isProcessing ? 'Procesando…' : 'Pagar de prueba'}
+            </button>
+            <button type="button" disabled={isProcessing} onClick={() => setSandboxCardFilled(false)} className="text-sm underline underline-offset-4 dark:text-[#dbc493] disabled:opacity-50">
+              Ingresar datos manualmente
+            </button>
+          </div>
+        </section>
+      )}
+      {paymentMethod === 'mercadopago-card' && mercadoPagoCardEnabled && !(mercadoPagoSandboxMode && sandboxCardFilled) && (
+        <MercadoPagoCardForm
+          key={orderTotal}
+          publicKey={mercadoPagoPublicKey}
+          amount={orderTotal}
+          sandboxMode={mercadoPagoSandboxMode}
+          onSubmit={handlePayment}
+        />
+      )}
+
       <div className="flex gap-3">
         <button
           onClick={onBack}
+          disabled={isProcessing}
           className="flex items-center gap-2 border border-gray-300 px-6 py-3.5 text-xs font-bold uppercase tracking-widest text-gray-600 dark:text-[#9ca3af] transition-colors hover:border-gray-400"
         >
            <ArrowLeft className="h-4 w-4" />
            Atrás
         </button>
-        <button
-          onClick={paymentMethod === 'yape-sandbox' ? openYapeSandbox : handlePayment}
+        {paymentMethod !== 'mercadopago-card' && <button
+          onClick={paymentMethod === 'yape-sandbox' ? openYapeSandbox : () => { void handlePayment(); }}
           disabled={isProcessing || (stripeEnabled && paymentMethod === 'card' && !stripe)}
           className="flex flex-1 items-center justify-center gap-2 bg-[#111827] py-3.5 text-xs font-bold uppercase tracking-widest text-white transition-colors hover:bg-[#1f2740] disabled:opacity-50"
         >
@@ -888,7 +1017,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
           ) : paymentMethod === 'yape-sandbox' ? (
             'Solicitar aprobación Yape'
           ) : paymentButtonText}
-        </button>
+        </button>}
       </div>
 
       {showYapeModal && (
@@ -1019,7 +1148,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
                     </>
                   ) : (
                     <p className="rounded-2xl bg-[#f6eff8] p-4 text-xs leading-relaxed text-[#5d176b] dark:bg-[#742284]/15 dark:text-[#e4c8e9]">
-                      Pulsa “Solicitar aprobación de prueba” para simular el aviso que Temu enviaría a la aplicación Yape.
+                      Pulsa “Solicitar aprobación de prueba” para simular el aviso que Urbaniq enviaría a la aplicación Yape.
                     </p>
                   )}
 
@@ -1040,7 +1169,7 @@ const CheckoutForm: React.FC<PaymentFormProps & { stripeEnabled?: boolean; merca
                   {yapeApprovalRequested ? (
                     <button
                       type="button"
-                      onClick={handlePayment}
+                      onClick={() => { void handlePayment(); }}
                       disabled={isProcessing}
                       className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#742284] to-[#9b3cab] px-5 py-3.5 text-xs font-black uppercase tracking-wider text-white shadow-lg shadow-[#742284]/20 transition hover:-translate-y-0.5 hover:shadow-xl disabled:translate-y-0 disabled:opacity-60"
                     >

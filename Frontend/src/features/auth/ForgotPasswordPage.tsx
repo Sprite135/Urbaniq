@@ -30,7 +30,7 @@ const ForgotPasswordPage: React.FC = () => {
     e.preventDefault();
     try {
       await forgotPassword({ email }).unwrap();
-      toast.success('Código de verificación enviado a tu correo electrónico');
+      toast.info('Solicitud recibida. Revisa tu correo o vuelve a intentarlo si el mensaje no llega.');
       setStep('OTP');
     } catch (err) {
       const error = err as { data?: { message?: string } };
@@ -124,7 +124,7 @@ const ForgotPasswordPage: React.FC = () => {
             <div>
               <h2 className="text-2xl font-bold text-gray-900 dark:text-[#ece7dd]">Ingresa el código de verificación</h2>
               <p className="mt-2 text-sm text-gray-600 dark:text-[#9ca3af]">
-                Por tu seguridad, hemos enviado un código de 6 dígitos a <span className="font-medium text-gray-900 dark:text-[#ece7dd]">{email}</span>.
+                Si la solicitud se procesa, recibirás un código de 6 dígitos en <span className="font-medium text-gray-900 dark:text-[#ece7dd]">{email}</span>.
               </p>
             </div>
             

@@ -36,28 +36,28 @@ export const useWishlistProduct = (productId: string | undefined) => {
     }
 
     if (!token) {
-      toast.error('Please login to save items to your wishlist');
-      navigate(`${location.pathname}?auth=login&redirectTo=${encodeURIComponent(location.pathname)}`);
+      toast.info('Inicia sesión para guardar tus favoritos.');
+      navigate(`/login?redirectTo=${encodeURIComponent(location.pathname + location.search)}`);
       return;
     }
 
     try {
       if (isWishlisted && wishlistItem) {
         await removeFromWishlist(wishlistItem.wishListId).unwrap();
-        toast.success('Removed from wishlist');
+        toast.success('Producto retirado de tus favoritos');
         return;
       }
 
       await addToWishlist(productId).unwrap();
-      toast.success('Added to wishlist');
+      toast.success('Producto guardado en tus favoritos');
     } catch (error: unknown) {
       const apiError = error as { status?: number; data?: { message?: string } };
       if (apiError?.status === 401) {
-        toast.error('Please login to save items to your wishlist');
-        navigate(`${location.pathname}?auth=login&redirectTo=${encodeURIComponent(location.pathname)}`);
+        toast.info('Inicia sesión para guardar tus favoritos.');
+        navigate(`/login?redirectTo=${encodeURIComponent(location.pathname + location.search)}`);
         return;
       }
-      toast.error(apiError?.data?.message || 'Could not update wishlist');
+      toast.error(apiError?.data?.message || 'No se pudieron actualizar tus favoritos');
     }
   };
 

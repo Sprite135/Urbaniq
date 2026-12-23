@@ -23,7 +23,7 @@ namespace Ecommerce.UnitTests.Services;
 /// Unit tests for OrderService — covers order placement, idempotency guard,
 /// stock deduction, cart cleanup, status changes, and access control.
 /// </summary>
-public class OrderServiceTests
+public partial class OrderServiceTests
 {
     private readonly Mock<IRepository<Order>> _orderRepoMock;
     private readonly Mock<IRepository<Domain.Entities.Cart>> _cartRepoMock;

@@ -95,6 +95,32 @@ namespace Ecommerce.Api.Controllers.Payment
             return Ok(result);
         }
 
+        [HttpPost("mercadopago/card")]
+        [Authorize(Roles = "User")]
+        public async Task<IActionResult> CreateMercadoPagoCardPayment([FromBody] MercadoPagoCardRequestDto request)
+        {
+            if (request.OrderId == Guid.Empty)
+                return BadRequest(new { message = "Indica el pedido que deseas pagar." });
+            if (string.IsNullOrEmpty(_mercadoPagoService.PublicKey) ||
+                !(_mercadoPagoService.IsWebhookConfigured || _mercadoPagoService.IsSandboxMode))
+                return BadRequest(new { message = "El pago con tarjeta de Mercado Pago no está disponible." });
+
+            var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var payment = await _orderService.StartMercadoPagoCardPaymentAsync(request, userId);
+            var updated = await _orderService.GetOrderByIdAsync(request.OrderId, userId, false);
+            return Ok(new { payment.PaymentId, payment.Status, updated.IsPaid, updated.TotalPrice });
+        }
+
+        [HttpPost("mercadopago/card-sandbox-token")]
+        [Authorize(Roles = "User")]
+        public async Task<IActionResult> CreateSandboxCardToken()
+        {
+            if (!_mercadoPagoService.IsSandboxMode)
+                return BadRequest(new { message = "La tarjeta de prueba no está disponible." });
+
+            return Ok(new { token = await _mercadoPagoService.CreateSandboxCardTokenAsync() });
+        }
+
         [HttpPost("mercadopago/yape-sandbox")]
         public async Task<IActionResult> CreateYapeSandboxPayment([FromBody] MercadoPagoYapeRequestDto request)
         {
@@ -114,6 +140,28 @@ namespace Ecommerce.Api.Controllers.Payment
             });
         }
 
+        [HttpPost("mercadopago/verify")]
+        [Authorize(Roles = "User")]
+        public async Task<IActionResult> VerifyMercadoPagoPayment([FromBody] VerifyMercadoPagoRequestDto request)
+        {
+            var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var order = await _orderService.GetOrderByIdAsync(request.OrderId, userId, false);
+            if (order.PaymentMethod is not ("mercadopago" or "mercadopago-card"))
+                return BadRequest(new { message = "Este pedido no utiliza Mercado Pago." });
+
+            // The return URL is untrusted. Verify ownership before contacting the
+            // provider and never use its status query parameter as proof of payment.
+            var payment = await _mercadoPagoService.GetPaymentAsync(request.PaymentId);
+            if (!Guid.TryParse(payment.ExternalReference, out var reference) || reference != request.OrderId ||
+                payment.TransactionAmount != order.TotalPrice ||
+                !string.Equals(payment.CurrencyId, "PEN", StringComparison.OrdinalIgnoreCase))
+                return BadRequest(new { message = "El pago no coincide con el pedido." });
+
+            await _orderService.ConfirmMercadoPagoPaymentAsync(payment);
+            var updated = await _orderService.GetOrderByIdAsync(request.OrderId, userId, false);
+            return Ok(new { status = payment.Status, isPaid = updated.IsPaid });
+        }
+
         [HttpPost("mercadopago/webhook")]
         [AllowAnonymous]
         public async Task<IActionResult> MercadoPagoWebhook()
@@ -122,12 +170,39 @@ namespace Ecommerce.Api.Controllers.Payment
             var type = Request.Query["type"].ToString();
             if (string.IsNullOrWhiteSpace(dataId))
             {
-                using var document = await System.Text.Json.JsonDocument.ParseAsync(Request.Body);
-                var root = document.RootElement;
-                if (root.TryGetProperty("data", out var data) && data.TryGetProperty("id", out var id)) dataId = id.ToString();
-                if (root.TryGetProperty("type", out var bodyType)) type = bodyType.GetString() ?? type;
+                try
+                {
+                    using var document = await System.Text.Json.JsonDocument.ParseAsync(Request.Body, cancellationToken: HttpContext.RequestAborted);
+                    var root = document.RootElement;
+                    if (root.ValueKind != System.Text.Json.JsonValueKind.Object)
+                        return BadRequest(new { message = "Notificación de pago inválida." });
+                    if (root.TryGetProperty("data", out var data))
+                    {
+                        if (data.ValueKind != System.Text.Json.JsonValueKind.Object)
+                            return BadRequest(new { message = "Notificación de pago inválida." });
+                        if (data.TryGetProperty("id", out var id))
+                        {
+                            if (id.ValueKind is not (System.Text.Json.JsonValueKind.String or System.Text.Json.JsonValueKind.Number))
+                                return BadRequest(new { message = "Identificador de pago inválido." });
+                            dataId = id.ToString();
+                        }
+                    }
+                    if (root.TryGetProperty("type", out var bodyType))
+                    {
+                        if (bodyType.ValueKind != System.Text.Json.JsonValueKind.String)
+                            return BadRequest(new { message = "Tipo de notificación inválido." });
+                        type = bodyType.GetString() ?? type;
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return BadRequest(new { message = "El cuerpo de la notificación debe ser JSON válido." });
+                }
             }
-            if (!string.Equals(type, "payment", StringComparison.OrdinalIgnoreCase)) return Ok();
+            var isOrderNotification = string.Equals(type, "order", StringComparison.OrdinalIgnoreCase);
+            if (!isOrderNotification && !string.Equals(type, "payment", StringComparison.OrdinalIgnoreCase)) return Ok();
+            if (isOrderNotification && !System.Text.RegularExpressions.Regex.IsMatch(dataId, @"^ORD[A-Z0-9]{1,45}$"))
+                return BadRequest(new { message = "Identificador de orden inválido." });
             if (!_mercadoPagoService.ValidateWebhookSignature(
                     Request.Headers["x-signature"].ToString(),
                     Request.Headers["x-request-id"].ToString(),

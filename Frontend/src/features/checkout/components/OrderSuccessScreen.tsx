@@ -8,23 +8,24 @@ import ProductImage from '@/features/catalog/components/ProductImage';
 
 const REDIRECT_SECONDS = 6;
 
-type PaymentMethod = 'card' | 'mercadopago' | 'yape-sandbox' | 'cod' | 'yape' | 'plin' | 'bcp' | 'interbank' | 'bbva' | 'scotiabank' | 'pagoefectivo';
+type PaymentMethod = 'card' | 'mercadopago' | 'mercadopago-card' | 'yape-sandbox' | 'cod' | 'yape' | 'plin' | 'bcp' | 'interbank' | 'bbva' | 'scotiabank' | 'pagoefectivo';
 
 interface OrderSuccessScreenProps {
   orderId: string;
+  totalAmount?: number;
   cart: CartResponse;
   address?: Address | null;
   paymentMethod: PaymentMethod;
 }
 
-const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ orderId, cart, address, paymentMethod }) => {
+const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ orderId, cart, address, paymentMethod, totalAmount = cart.finalAmount }) => {
   const navigate = useNavigate();
   const [secondsLeft, setSecondsLeft] = useState(REDIRECT_SECONDS);
-  const isCard = paymentMethod === 'card' || paymentMethod === 'mercadopago' || paymentMethod === 'yape-sandbox';
+  const isCard = ['card', 'mercadopago', 'mercadopago-card', 'yape-sandbox'].includes(paymentMethod);
   const isCod = paymentMethod === 'cod';
   const isPendingTransfer = !isCard && !isCod;
   const methodLabel = isCard
-    ? paymentMethod === 'yape-sandbox' ? 'Yape de prueba (Mercado Pago)' : paymentMethod === 'mercadopago' ? 'Mercado Pago' : 'Tarjeta de Crédito / Débito'
+    ? paymentMethod === 'yape-sandbox' ? 'Yape de prueba (Mercado Pago)' : paymentMethod.startsWith('mercadopago') ? 'Mercado Pago' : 'Tarjeta de Crédito / Débito'
     : isCod
       ? 'Pago Contra Entrega'
       : paymentMethod === 'yape'
@@ -92,7 +93,7 @@ const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ orderId, cart, 
           {isCard
             ? 'Tu transacción ha sido procesada de forma segura y tu pedido ya está en preparación.'
             : isCod
-              ? 'Tu pedido está confirmado. Pagarás en efectivo o con QR cuando llegue tu paquete.'
+              ? 'Tu pedido está confirmado. El pago será contra entrega; coordina con la tienda el medio aceptado.'
               : `Tu pedido está registrado, pero el pago está pendiente hasta que el comercio verifique tu transferencia. Adjunta el comprobante desde el seguimiento.`}
         </motion.p>
 
@@ -119,7 +120,7 @@ const OrderSuccessScreen: React.FC<OrderSuccessScreenProps> = ({ orderId, cart, 
           <span className="uppercase text-gray-300">{methodLabel}</span>
           <span className="text-gray-500">·</span>
           <span className="font-bold text-[#d7b46a] text-sm">
-            S/ {cart.finalAmount.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            S/ {totalAmount.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </span>
         </motion.div>
       </div>
